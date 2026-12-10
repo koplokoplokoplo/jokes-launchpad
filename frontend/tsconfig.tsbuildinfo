@@ -1,1 +1,0 @@
-{"root":["./src/App.tsx","./src/main.tsx","./src/vite-env.d.ts","./src/components/JokeBoard.tsx","./src/components/SubmitJoke.tsx","./src/components/TradePanel.tsx","./src/components/TxStatus.tsx","./src/components/WalletBar.tsx","./src/lib/config.ts","./src/lib/genlayer.ts","./src/lib/wallet.ts","./vite.config.ts"],"version":"5.8.3"}
