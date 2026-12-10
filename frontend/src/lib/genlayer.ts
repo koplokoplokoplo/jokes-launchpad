@@ -15,13 +15,19 @@
  *
  * Contract interface (see repo README / contract/):
  *   submit_joke(joke_text, token_name, token_symbol) -> int (joke id)
- *   get_joke(joke_id) -> dict
- *   get_jokes() -> list   (fallback: get_joke_count() + get_joke(i))
+ *   get_joke(joke_id) -> JSON string (parsed in read() below)
+ *   get_jokes() -> JSON array string   (fallback: get_joke_count() + get_joke(i))
  *   launch_token(joke_id)
- *   buy(joke_id, gen_amount)     — gen_amount in wei, sent as tx value
- *   sell(joke_id, token_amount)  — token_amount in token base units
- *   get_token(joke_id) -> dict   (price, supply, reserve, launched)
+ *   buy(joke_id)                  — payable, GEN travels as tx value
+ *   sell(joke_id, token_amount)   — token_amount in token base units
+ *   get_token(joke_id) -> JSON string (price, supply, reserve, launched)
  *   get_balance(user, joke_id) -> int
+ *
+ * Two genlayer-js gotchas, both fixed here and documented in CONTRACT.md:
+ *   1. Views return JSON *strings*, not dicts — read() JSON.parses them.
+ *   2. Address args must be CalldataAddress instances (20 bytes); a plain
+ *      "0x..." string is encoded as a string and never equals a stored
+ *      Address (get_balance silently read 0 for a real 500-token balance).
  *
  * Read results come back as decoded GenVM values: dicts are plain objects,
  * ints may be bigint / number / numeric string depending on the path, so
@@ -31,8 +37,12 @@
  */
 import { createAccount, createClient } from 'genlayer-js'
 import { studionet } from 'genlayer-js/chains'
+// CalldataAddress IS exported from the official `genlayer-js/types`
+// subpath (the internal chunk path genlayer-js/dist/chunk-KBLQL6W3.js is
+// the fallback for plain node scripts — see scripts/call.mjs).
+import { CalldataAddress } from 'genlayer-js/types'
 import type { Account, Address } from 'viem'
-import { formatUnits, parseUnits } from 'viem'
+import { formatUnits, hexToBytes, parseUnits } from 'viem'
 import {
   CHAIN_ID,
   CONTRACT_ADDRESS,
@@ -236,11 +246,25 @@ async function read(
   args: unknown[] = [],
 ): Promise<unknown> {
   const client = getReadClient()
-  return (await client.readContract({
+  const out = (await client.readContract({
     address: requireContract(),
     functionName,
     args: args as never,
   })) as unknown
+  // The contract's views return canonical JSON *strings* (get_joke /
+  // get_jokes / get_token), not raw dicts — parse them here so every
+  // caller works with plain objects/arrays. Non-JSON strings pass through.
+  if (typeof out === 'string') {
+    const t = out.trim()
+    if (t.startsWith('{') || t.startsWith('[')) {
+      try {
+        return JSON.parse(t) as unknown
+      } catch {
+        return out
+      }
+    }
+  }
+  return out
 }
 
 /** All jokes, newest first. Probes get_jokes(), falls back to count + get_joke(i). */
@@ -285,7 +309,13 @@ export async function fetchBalance(
   user: Address,
   jokeId: number,
 ): Promise<bigint> {
-  return toBig(await read('get_balance', [user, jokeId]))
+  // GOTCHA: genlayer-js does no schema-aware arg conversion — a plain
+  // "0x..." string is encoded as a *string* and never equals a stored
+  // Address, so get_balance silently read 0 for a real 500-token balance.
+  // Address args must be CalldataAddress instances (20 bytes).
+  return toBig(
+    await read('get_balance', [new CalldataAddress(hexToBytes(user)), jokeId]),
+  )
 }
 
 /** Current GEN balance of an address on Studionet (via the SDK client). */
@@ -304,6 +334,32 @@ export type TxPhase =
   | 'finalized'
   | 'reading-back'
   | 'confirmed'
+
+/** Numeric fallbacks for decision fields (the SDK also exposes *Name strings). */
+const STATUS_NUMBER_TO_NAME: Record<string, string> = {
+  '0': 'UNINITIALIZED',
+  '1': 'PENDING',
+  '2': 'PROPOSING',
+  '3': 'COMMITTING',
+  '4': 'REVEALING',
+  '5': 'ACCEPTED',
+  '6': 'UNDETERMINED',
+  '7': 'FINALIZED',
+  '8': 'CANCELED',
+  '9': 'APPEAL_REVEALING',
+  '10': 'APPEAL_COMMITTING',
+  '11': 'VALIDATORS_TIMEOUT',
+  '12': 'LEADER_TIMEOUT',
+  '13': 'LEADER_REVEALING',
+}
+const EXEC_NUMBER_TO_NAME: Record<string, string> = {
+  '0': 'NOT_VOTED',
+  '1': 'FINISHED_WITH_RETURN',
+  '2': 'FINISHED_WITH_ERROR',
+  '3': 'TIMEOUT',
+  '4': 'NONDET_DISAGREE',
+  '5': 'DETERMINISTIC_VIOLATION',
+}
 
 export interface TxProgress {
   phase: TxPhase
@@ -344,6 +400,16 @@ export interface WriteResult {
  * Send a contract write and wait until validators FINALIZE it.
  * onProgress is called at every phase so the UI can show the full
  * lifecycle instead of going silent while consensus runs.
+ *
+ * UNDETERMINED is surfaced honestly: we first wait for the *decision*
+ * (waitForDecision returns on ACCEPTED / UNDETERMINED / timeouts). An
+ * UNDETERMINED tx never finalizes — without this check the old code sat
+ * on waitUntil:'finalized' until the retry budget ran out and reported a
+ * misleading timeout. A decision of UNDETERMINED (or a validator/leader
+ * timeout, or FINISHED_WITH_ERROR) throws here with the status in the
+ * message, so the UI shows what actually happened instead of pretending
+ * the write succeeded. No state changed on-chain in that case; the fee
+ * was still spent and retrying is the remedy.
  */
 export async function writeAndFinalize(
   w: WriteAccount,
@@ -377,6 +443,39 @@ export async function writeAndFinalize(
     hash,
     note: 'Waiting for validators to reach consensus — this can take a minute or more.',
   })
+  const decision = (await client.waitForDecision({
+    hash: hash as never,
+    interval: 5000,
+    retries: 180,
+  })) as unknown as Record<string, unknown>
+  const statusName =
+    typeof decision.statusName === 'string'
+      ? decision.statusName
+      : STATUS_NUMBER_TO_NAME[String(decision.status)] ?? String(decision.status)
+  const execName =
+    typeof decision.txExecutionResultName === 'string'
+      ? decision.txExecutionResultName
+      : EXEC_NUMBER_TO_NAME[String(decision.txExecutionResult)] ??
+        String(decision.txExecutionResult)
+  if (statusName === 'UNDETERMINED') {
+    throw new Error(
+      `UNDETERMINED: validators could not reach consensus on this transaction (${hash}). No state changed on-chain and the fee was spent — retrying is the remedy.`,
+    )
+  }
+  if (
+    statusName === 'VALIDATORS_TIMEOUT' ||
+    statusName === 'LEADER_TIMEOUT' ||
+    statusName === 'CANCELED'
+  ) {
+    throw new Error(
+      `${statusName}: the transaction did not reach consensus (${hash}). No state changed on-chain — retrying is the remedy.`,
+    )
+  }
+  if (execName === 'FINISHED_WITH_ERROR') {
+    throw new Error(
+      `Transaction finished with an error — the contract reverted (${hash}). Check the explorer for the reason; no state changed.`,
+    )
+  }
   await client.waitForTransactionReceipt({
     hash: hash as never,
     waitUntil: 'finalized',
@@ -485,7 +584,9 @@ export async function buyTokens(
   const before = w.address
     ? await fetchBalance(w.address, jokeId).catch(() => 0n)
     : 0n
-  const { hash } = await writeAndFinalize(w, 'buy', [jokeId, genAmountWei], {
+  // Contract signature is buy(joke_id) — GEN travels as tx `value`, NOT
+  // as a second argument. Passing genAmountWei as an arg breaks the call.
+  const { hash } = await writeAndFinalize(w, 'buy', [jokeId], {
     value: genAmountWei,
     onProgress,
   })

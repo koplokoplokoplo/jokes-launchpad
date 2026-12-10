@@ -8,6 +8,7 @@
 // Reads print the decoded return value; writes print the tx hash.
 import { execFileSync } from "node:child_process";
 import { createClient } from "/home/hatch/workspace/ethpq/keccak/keccak-proving-pnp-tools/node_modules/genlayer-js/dist/index.js";
+import { CalldataAddress } from "/home/hatch/workspace/ethpq/keccak/keccak-proving-pnp-tools/node_modules/genlayer-js/dist/chunk-KBLQL6W3.js";
 import { studionet } from "/home/hatch/workspace/ethpq/keccak/keccak-proving-pnp-tools/node_modules/genlayer-js/dist/chains/index.js";
 import { toAccount } from "/home/hatch/workspace/ethpq/keccak/keccak-proving-pnp-tools/node_modules/viem/_esm/accounts/index.js";
 
@@ -50,8 +51,24 @@ if (mode === "tx") {
 }
 
 const args = argsJson ? JSON.parse(argsJson) : [];
+// Address params must be CalldataAddress (20 bytes), NOT plain strings:
+// a plain "0x..." string is encoded as a string and never equals a stored
+// Address. Pass {"$addr": "0x..."} in the args JSON for address params.
+function hexToBytes(hex) {
+  const h = hex.startsWith("0x") ? hex.slice(2) : hex;
+  const out = new Uint8Array(h.length / 2);
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(h.slice(2 * i, 2 * i + 2), 16);
+  return out;
+}
+function encodeArgs(a) {
+  if (Array.isArray(a)) return a.map(encodeArgs);
+  if (a && typeof a === "object" && typeof a.$addr === "string")
+    return new CalldataAddress(hexToBytes(a.$addr));
+  return a;
+}
+const encArgs = encodeArgs(args);
 if (mode === "read") {
-  const out = await client.readContract({ address: CONTRACT, functionName: method, args });
+  const out = await client.readContract({ address: CONTRACT, functionName: method, args: encArgs });
   console.log(typeof out === "string" ? out : JSON.stringify(out));
 } else if (mode === "write") {
   const fees = await client.estimateTransactionFees({ numOfInitialValidators: 3 });
@@ -59,7 +76,7 @@ if (mode === "read") {
   const hash = await client.writeContract({
     address: CONTRACT,
     functionName: method,
-    args,
+    args: encArgs,
     value: valueWei ? BigInt(valueWei) : 0n,
     fees,
   });
