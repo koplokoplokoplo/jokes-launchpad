@@ -1,0 +1,66 @@
+:root {
+  --bg: #0f0a1e;
+  --surface: #1a1230;
+  --surface-2: #221741;
+  --text: #f4f1ff;
+  --muted: #b3a8d6;
+  --border: #3a2d63;
+  --purple: #7c3aed;
+  --purple-2: #a855f7;
+  --lime: #d9f99d;
+  --lime-dim: #a3e635;
+  --red: #f87171;
+  --amber: #fbbf24;
+  --ring-track: #3a2d63;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+  line-height: 1.5;
+}
+
+a {
+  color: var(--lime);
+}
+
+button {
+  font: inherit;
+  cursor: pointer;
+}
+
+input,
+textarea {
+  font: inherit;
+  color: var(--text);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  width: 100%;
+}
+
+input:focus,
+textarea:focus {
+  outline: 2px solid var(--purple-2);
+  outline-offset: 1px;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.small {
+  font-size: 0.85rem;
+}

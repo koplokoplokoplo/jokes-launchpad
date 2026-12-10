@@ -1,0 +1,285 @@
+import { useEffect, useState } from 'react'
+import type { Address } from 'viem'
+import { isAddress } from 'viem'
+import {
+  accountFromPrivateKey,
+  fetchGenBalance,
+  formatGen,
+  type WriteAccount,
+} from '../lib/genlayer'
+import { CHAIN_ID, STUDIO_URL, explorerAddress } from '../lib/config'
+import {
+  connectBrowserWallet,
+  discoverWallets,
+  addStudionetNetwork,
+  type DiscoveredWallet,
+} from '../lib/wallet'
+
+const LOCAL_KEY_STORAGE = 'jokes-launchpad:local-key'
+
+export interface WalletState extends WriteAccount {
+  label: string
+}
+
+function loadStoredKey(): `0x${string}` | null {
+  try {
+    const v = window.localStorage.getItem(LOCAL_KEY_STORAGE)
+    return v && /^0x[0-9a-fA-F]{64}$/.test(v) ? (v as `0x${string}`) : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Wallet connection with two honest modes:
+ *  1. Browser wallet (MetaMask / Rabby) via EIP-6963 — the wallet signs,
+ *     the app never sees a key. Preferred.
+ *  2. Local testnet key — the user pastes their OWN Studionet testnet
+ *     private key. It is stored ONLY in this browser's localStorage,
+ *     never sent anywhere except as signatures to the Studionet RPC, and
+ *     can be wiped with one click. Testnet only, never a main wallet.
+ * No key is ever embedded in the shipped code.
+ */
+export default function WalletBar({
+  wallet,
+  onConnect,
+  onDisconnect,
+}: {
+  wallet: WalletState | null
+  onConnect: (w: WalletState) => void
+  onDisconnect: () => void
+}) {
+  const [discovered, setDiscovered] = useState<DiscoveredWallet[]>([])
+  const [showPicker, setShowPicker] = useState(false)
+  const [showLocalKey, setShowLocalKey] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [gen, setGen] = useState<bigint | null>(null)
+  const [keyInput, setKeyInput] = useState('')
+  const [keyError, setKeyError] = useState('')
+  const [networkMsg, setNetworkMsg] = useState('')
+
+  useEffect(() => {
+    if (!wallet) {
+      setGen(null)
+      return
+    }
+    let cancelled = false
+    const load = async () => {
+      try {
+        const b = await fetchGenBalance(wallet.address)
+        if (!cancelled) setGen(b)
+      } catch {
+        /* balance is best-effort */
+      }
+    }
+    void load()
+    const t = window.setInterval(() => void load(), 30_000)
+    window.addEventListener('jokes:refresh-balances', () => void load())
+    return () => {
+      cancelled = true
+      window.clearInterval(t)
+    }
+  }, [wallet])
+
+  // Restore a stored local key on load (user opted in previously).
+  useEffect(() => {
+    if (wallet) return
+    const stored = loadStoredKey()
+    if (!stored) return
+    try {
+      const account = accountFromPrivateKey(stored)
+      onConnect({
+        account,
+        address: account.address,
+        mode: 'localkey',
+        label: 'Local testnet key',
+      })
+    } catch {
+      window.localStorage.removeItem(LOCAL_KEY_STORAGE)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const openPicker = async () => {
+    setError('')
+    setBusy(true)
+    const found = await discoverWallets()
+    setDiscovered(found)
+    setShowPicker(true)
+    setBusy(false)
+    if (found.length === 0) {
+      setError(
+        'No browser wallet found. Install MetaMask or Rabby, or use a local testnet key below.',
+      )
+    }
+  }
+
+  const pick = async (w: DiscoveredWallet) => {
+    setBusy(true)
+    setError('')
+    try {
+      const connected = await connectBrowserWallet(w)
+      setShowPicker(false)
+      onConnect({
+        account: connected.address,
+        provider: connected.provider,
+        address: connected.address,
+        mode: 'browser',
+        label: w.name,
+      })
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Connection failed.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const addNetwork = async () => {
+    setNetworkMsg('')
+    setBusy(true)
+    try {
+      const found = await discoverWallets()
+      if (found.length === 0) {
+        setNetworkMsg('No wallet found — add Studionet manually (chain 61999, RPC https://studio.genlayer.com/api).')
+        return
+      }
+      await addStudionetNetwork(found[0].provider)
+      setNetworkMsg(`Studionet added to ${found[0].name}. You can now connect.`)
+    } catch (e) {
+      setNetworkMsg(e instanceof Error ? e.message : 'Could not add the network.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const connectLocalKey = () => {
+    setKeyError('')
+    const key = keyInput.trim()
+    if (!/^0x[0-9a-fA-F]{64}$/.test(key)) {
+      setKeyError('That does not look like a private key (expected 0x + 64 hex characters).')
+      return
+    }
+    try {
+      const account = accountFromPrivateKey(key as `0x${string}`)
+      try {
+        window.localStorage.setItem(LOCAL_KEY_STORAGE, key)
+      } catch {
+        /* storage unavailable — key lives in memory for this session only */
+      }
+      setKeyInput('')
+      setShowLocalKey(false)
+      onConnect({
+        account,
+        address: account.address,
+        mode: 'localkey',
+        label: 'Local testnet key',
+      })
+    } catch (e) {
+      setKeyError(e instanceof Error ? e.message : 'Invalid key.')
+    }
+  }
+
+  const disconnectLocalKey = () => {
+    try {
+      window.localStorage.removeItem(LOCAL_KEY_STORAGE)
+    } catch {
+      /* ignore */
+    }
+    onDisconnect()
+  }
+
+  if (wallet) {
+    return (
+      <div className="walletbar walletbar--connected">
+        <span className="wallet-chip" title={wallet.address}>
+          <span className="wallet-dot" />
+          {wallet.label} · {wallet.address.slice(0, 6)}…{wallet.address.slice(-4)}
+        </span>
+        <span className="wallet-balance" title="GEN balance on Studionet">
+          {gen === null ? '…' : `${formatGen(gen)} GEN`}
+        </span>
+        <a
+          className="wallet-link"
+          href={explorerAddress(wallet.address)}
+          target="_blank"
+          rel="noreferrer"
+        >
+          Explorer
+        </a>
+        <button
+          className="btn btn-ghost btn-sm"
+          onClick={() => (wallet.mode === 'localkey' ? disconnectLocalKey() : onDisconnect())}
+        >
+          Disconnect{wallet.mode === 'localkey' ? ' + forget key' : ''}
+        </button>
+      </div>
+    )
+  }
+
+  return (
+    <div className="walletbar">
+      <button className="btn btn-primary" onClick={openPicker} disabled={busy}>
+        {busy ? 'Looking for wallets…' : 'Connect wallet'}
+      </button>
+      <button className="btn btn-ghost btn-sm" onClick={addNetwork} disabled={busy}>
+        Add Studionet to wallet
+      </button>
+      <button
+        className="btn btn-ghost btn-sm"
+        onClick={() => setShowLocalKey(!showLocalKey)}
+      >
+        {showLocalKey ? 'Hide local-key connect' : 'Or connect with a testnet key'}
+      </button>
+      {showPicker && (
+        <div className="wallet-picker" role="dialog" aria-label="Choose a wallet">
+          {discovered.map((w) => (
+            <button key={w.uuid} className="wallet-pick" onClick={() => void pick(w)} disabled={busy}>
+              {w.icon && <img src={w.icon} alt="" width={20} height={20} />}
+              {w.name}
+            </button>
+          ))}
+          <button className="btn btn-ghost btn-sm" onClick={() => setShowPicker(false)}>
+            Cancel
+          </button>
+        </div>
+      )}
+      {showLocalKey && (
+        <div className="localkey-box">
+          <p className="warn">
+            <strong>Testnet only.</strong> Paste your OWN GenLayer Studionet
+            testnet private key. It is stored ONLY in this browser's
+            localStorage, never sent anywhere except as transaction signatures
+            to the Studionet RPC. Never paste a mainnet key or a key that
+            holds real funds. Get a free test wallet in{' '}
+            <a href={STUDIO_URL} target="_blank" rel="noreferrer">
+              GenLayer Studio
+            </a>{' '}
+            and fund it with test GEN there.
+          </p>
+          <div className="localkey-row">
+            <input
+              type="password"
+              value={keyInput}
+              onChange={(e) => setKeyInput(e.target.value)}
+              placeholder="0x… (64 hex characters)"
+              aria-label="Studionet testnet private key"
+              autoComplete="off"
+              spellCheck={false}
+            />
+            <button className="btn btn-primary btn-sm" onClick={connectLocalKey}>
+              Connect key
+            </button>
+          </div>
+          {keyError && <p className="field-error">{keyError}</p>}
+        </div>
+      )}
+      {error && <p className="field-error">{error}</p>}
+      {networkMsg && <p className="muted">{networkMsg}</p>}
+      <span className="chain-badge">Studionet · {CHAIN_ID}</span>
+    </div>
+  )
+}
+
+export { isAddress }
+export type { Address }
