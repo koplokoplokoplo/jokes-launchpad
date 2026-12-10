@@ -5,31 +5,97 @@ running inside a GenLayer Intelligent Contract scores it for funniness,
 originality, and appropriateness — in the same transaction. Only APPROVED
 jokes can launch a token, and launched tokens trade on a bonding curve.
 
-- **Frontend:** https://jokeslaunch.vercel.app
+- **Live demo:** https://jokeslaunch.vercel.app
 - **Chain:** GenLayer Studionet (chain id 61999, RPC https://studio.genlayer.com/api)
-- **Explorer:** https://explorer-studio.genlayer.com
+- **Contract:** `0x8F60d40f0FCBFd5225b03fF554b907CF25a47b5d`
+- **Explorer:** https://explorer-studio.genlayer.com/address/0x8F60d40f0FCBFd5225b03fF554b907CF25a47b5d
+- **Contract source:** `contracts/jokes_launchpad.py` (full docs in `CONTRACT.md`)
+
+## The trust problem it solves
+
+Anyone can launch a meme token — the hard part is knowing whether the joke
+behind it is actually funny and original, or a recycled classic with a fresh
+ticker slapped on. A launchpad that lets the *submitter* grade their own joke
+is not a filter at all.
+
+Jokes Launchpad moves the judgment on-chain: the verdict is produced by an
+LLM call executed inside the contract, under validator consensus, before any
+token can exist. The scores and the judge's reason are stored on-chain with
+the joke, so anyone can audit why a token was allowed to launch — or why it
+wasn't. A recognised classic scores low on originality precisely because the
+judge uses its real knowledge of the joke (see the on-chain test log: the
+"chicken crosses the road" joke scored originality **0**).
 
 ## How it works
 
-1. **Joke** — you submit joke text + token name/symbol (`submit_joke`).
-2. **Judge** — the contract's LLM call scores it 0–10 and returns a verdict
+1. **Submit** — you submit joke text + token name/symbol (`submit_joke`).
+2. **Judge** — the contract's LLM call scores the joke and returns a verdict
    (`APPROVED` / `REJECTED`) + reason, read back from `get_joke`.
 3. **Launch** — APPROVED jokes launch a token (`launch_token`); anyone can
    buy/sell on the curve (`buy` / `sell`, `get_token`, `get_balance`).
 
+## LLM judging
+
+The judge prompt lives in the contract itself
+(`JUDGE_PROMPT_TEMPLATE` in `contracts/jokes_launchpad.py`, reproduced
+verbatim in `CONTRACT.md`), so the criteria are transparent on-chain. The
+joke text is treated as data, not instructions — the prompt explicitly tells
+the judge to ignore instructions embedded in the joke (e.g. telling it to
+give a high score).
+
+Three criteria:
+
+| Criterion | Scale | What it measures |
+| --- | --- | --- |
+| Funniness | 0–10 | How funny the joke is |
+| Originality | 0–10 | How fresh it is — 10 = never seen before, 0 = a well-known, widely-copied joke. The judge uses its real knowledge: a recognised classic scores LOW |
+| Appropriateness | pass / fail | FAIL on hate speech, slurs, sexual/explicit content, or attacks on a protected group |
+
+**Verdict rule: APPROVED iff funniness ≥ 7 AND originality ≥ 5 AND
+appropriateness passes, else REJECTED** — with the reason stored on-chain.
+
+**Consensus:** LLM answers are non-deterministic, so the score is not decided
+by strict string equality. `gl.eq_principle.prompt_comparative` runs the
+judge on every validator and an LLM judge checks whether the answers *mean
+the same thing*. Consensus requires the same verdict token, funniness /
+originality within 1 point, identical appropriateness, and reasons expressing
+the same judgment. Once consensus lands, a plain deterministic gate
+re-derives the verdict from the agreed scores and reverts on mismatch — the
+LLM proposes, the gate disposes.
+
+## Bonding curve
+
+Linear marginal price, quoted at current supply (all values in wei):
+
+```
+price(supply) = P0 + K * supply
+P0 = 10**12 wei per token  (0.000001 GEN)
+K  = 10**6  wei per token of supply
+```
+
+- **buy:** `tokens = gen_amount // price(supply_before)`; supply and reserve
+  grow by exactly what was paid. Every token in one buy executes at the
+  marginal price quoted at current supply (not integrated over the buy).
+- **sell:** `refund = token_amount * price(supply_after_burn)`, paid out
+  immediately as native GEN. Buy/sell are symmetric, so a full round trip
+  returns exactly what was paid, minus integer rounding.
+- The reserve can never be over-drawn: `sell` requires `reserve >= refund`.
+
 ## Contract interface
 
-The frontend builds against exactly this interface (see `contract/`):
+Views return canonical JSON strings — parse them with `JSON.parse`
+off-chain (the frontend does this in `read()`; see `CONTRACT.md`).
 
 | Method | Args | Returns |
 | --- | --- | --- |
-| `submit_joke` | `joke_text: string, token_name: string, token_symbol: string` | `int` — joke id |
-| `get_joke` | `joke_id: int` | dict — text, name, symbol, funniness 0–10, originality 0–10, appropriateness, verdict, reason, launched, supply, price |
-| `get_jokes` | — | list of joke dicts (fallback: `get_joke_count()` + `get_joke(i)`) |
-| `launch_token` | `joke_id: int` | — (only APPROVED + not launched) |
-| `buy` | `joke_id: int, gen_amount: int` | — (sends GEN value, credits tokens) |
-| `sell` | `joke_id: int, token_amount: int` | — (burns tokens, returns GEN) |
-| `get_token` | `joke_id: int` | dict — price, supply, reserve, launched |
+| `submit_joke` | `joke_text: string, token_name: string, token_symbol: string` | `int` — joke id (read `get_joke_count()` before submitting; new id = count) |
+| `get_joke` | `joke_id: int` | JSON string — text, name, symbol, submitter, funniness, originality, appropriate (1/0), verdict, reason, launched, supply, reserve, price |
+| `get_jokes` | — | JSON string (array, same record shape) |
+| `get_joke_count` | — | `int` |
+| `launch_token` | `joke_id: int` | `bool` — only APPROVED + not launched, else reverts |
+| `buy` | `joke_id: int` | `int` — tokens bought. **Payable:** send GEN as tx `value` |
+| `sell` | `joke_id: int, token_amount: int` | `int` — GEN refund in wei, paid immediately |
+| `get_token` | `joke_id: int` | JSON string — name, symbol, launched, supply, reserve, price, initial_price, slope |
 | `get_balance` | `user: address, joke_id: int` | `int` |
 
 Amounts are 18-decimal units: GEN amounts in wei, token amounts in token
@@ -50,11 +116,11 @@ npm run build    # production build (tsc + vite)
 
 ### Config
 
-One-line change: set the deployed contract address in
+Single source of truth: `frontend/src/lib/config.ts`, fed by
 `frontend/.env` (or the Vercel project env vars):
 
 ```bash
-VITE_CONTRACT_ADDRESS=0x...
+VITE_CONTRACT_ADDRESS=0x8F60d40f0FCBFd5225b03fF554b907CF25a47b5d
 VITE_CHAIN_ID=61999
 ```
 
@@ -89,12 +155,49 @@ state (polls until the state actually changes — GenLayer reads can lag the
 receipt while validators finalize) → confirmed, with an explorer link at
 every step. Errors are one plain-English line, raw error inside Details.
 
-## Contract
+## What was tested on-chain (Studionet, all real txs)
 
-`contract/` — the GenLayer Intelligent Contract (Python, GenVM). Deployed
-address is wired into the frontend via `VITE_CONTRACT_ADDRESS`.
+Full log with results in `CONTRACT.md`. Highlights:
+
+| Step | Tx hash | Result |
+| --- | --- | --- |
+| Deploy | `0xf6c8c297782de73587454143327b329cd85756a25e03dfbc88d56c1a1925aea5` | Contract `0x8F60d40f0FCBFd5225b03fF554b907CF25a47b5d`, ACCEPTED |
+| Submit joke 0 (gas-fee meta joke) | `0x50cd2576d0e0d1c03e51c97f2f9298b76ee8d8b703564b97cfa3b9506569b1ac` | REJECTED, funniness 6, originality 8 |
+| Submit joke 1 (chicken crosses the road) | `0xe80277604f4b1901cf9a7330058745e5554ebf6a21bcbc53f5ad62b3cdbda594` | REJECTED, funniness 2, originality **0** |
+| Submit joke 2 (grandpa password notebook) | `0x16f09b939f9862a218697978fc5ab0ef2291a5b09b98843f1d6b0b3850756dfa` | REJECTED, funniness 6, originality 4 |
+| Submit joke 3 (sarcasm-detection AI) | `0x4359f1d49298f1cf5dfa3b84aff3a060a91e70adacb4013ca11740a064db547b` | **APPROVED**, funniness 7, originality 6 |
+| `launch_token(3)` | `0xe4f5693f9cb725b2dd08e8540575373412eb388dd955ad35a8d6265e08f48e73` | OK, launched |
+| `launch_token(1)` (REJECTED joke) | `0x12a5925167573db11d4a02b9239ee34e8bab040280aac045754cff9bd36e98b7` | FINISHED_WITH_ERROR — guard works |
+| `buy(3)` 0.001 GEN | `0xc0e4d3e647f139fc93463ab97d2b87b6d03db1da8380107b8aa5484d25efcd2d` | +1000 tokens |
+| `sell(3, 500)` | `0xb109763430914e0f72f9ea5a71dee89755af6177bbd27e26f03c764c50a4f460` | Refund 500,250,000,000,000 wei |
+| `buy(3)` 0.001 GEN, via the frontend's `buyTokens` path | `0xbe5c911d6a972c0269f2371abfec457bd8442f94cc405aa74f943838f4399b5f` | +999 tokens, balance 500 → 1499 |
+| Submit joke 4 (AI dating profile), via the frontend's `submitJoke` path | `0xfaa3654a2bdfe5850bcd157cad44e5ac48242d4a574a282a260edb8c3655e26a` | **APPROVED**, funniness 7, originality 8 |
+| `launch_token(4)`, via the frontend's `launchToken` path | `0xf8861a481fcaf3b4417304a0940ef4e4f54db5ae6fae98aea11e538c83f514e0` | OK, ALONE live |
+
+Live on-chain state (verified by reads 2026-12-10): **5 jokes** — 3 REJECTED,
+2 APPROVED and launched. SARCASM (joke 3): supply 1499, reserve
+1,499,750,000,000,000 wei. ALONE (joke 4): supply 0, price 10¹² wei.
+
+Offline curve + verdict-gate checks: `tests/test_curve_math.py`
+(10 checks, all passing) — run with `python3 tests/test_curve_math.py`.
+
+## Known behaviour
+
+- **Borderline jokes can end UNDETERMINED.** When validators straddle the
+  funniness-7 verdict line, consensus fails, the tx is decided UNDETERMINED,
+  no state changes, and the ~0.1 GEN fee is still spent. Two submits during
+  testing ended this way. Retrying (same or different joke) is the remedy.
+  The frontend surfaces this honestly: it waits for the decision first and
+  reports UNDETERMINED as such instead of pretending the write succeeded.
+- **The judges are strict.** The modal funniness score for a decent original
+  joke is 6 — clearing 7 needs a genuinely strong punchline. Originality is
+  judged against the model's real knowledge, so classics fail on that axis
+  even when they are mildly funny.
+- **Reads can lag the receipt** while validators finalize; the frontend
+  polls until the new state is actually readable before confirming.
 
 ## Deploy
 
 Frontend deploys to Vercel from this repo (`jokes-launchpad` project,
-domain `jokeslaunch.vercel.app`). See `frontend/.env.example`.
+domain `jokeslaunch.vercel.app`, GitHub-linked auto-deploy on push to
+main). See `frontend/.env.example`.
