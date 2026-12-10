@@ -12,6 +12,10 @@ import {
   connectBrowserWallet,
   discoverWallets,
   addStudionetNetwork,
+  loadStoredBrowserWallet,
+  saveStoredBrowserWallet,
+  clearStoredBrowserWallet,
+  reconnectBrowserWallet,
   type DiscoveredWallet,
 } from '../lib/wallet'
 
@@ -82,21 +86,70 @@ export default function WalletBar({
     }
   }, [wallet])
 
-  // Restore a stored local key on load (user opted in previously).
+  // Restore a previous connection on load. Browser wallet first: the
+  // stored pick is re-checked silently via eth_accounts (no popup) and
+  // re-hydrated into the exact same state a manual connect produces. If
+  // the wallet no longer authorizes the site, the entry is forgotten and
+  // we stay disconnected — never a stale connected state. Then fall back
+  // to a stored local key (user opted in previously).
   useEffect(() => {
     if (wallet) return
-    const stored = loadStoredKey()
-    if (!stored) return
-    try {
-      const account = accountFromPrivateKey(stored)
-      onConnect({
-        account,
-        address: account.address,
-        mode: 'localkey',
-        label: 'Local testnet key',
-      })
-    } catch {
-      window.localStorage.removeItem(LOCAL_KEY_STORAGE)
+    let cancelled = false
+    const restore = async () => {
+      const storedBrowser = loadStoredBrowserWallet()
+      if (storedBrowser) {
+        try {
+          const found = await discoverWallets()
+          const match =
+            found.find((d) => d.rdns === storedBrowser.rdns) ??
+            found.find((d) => d.uuid === storedBrowser.uuid)
+          if (match && !cancelled) {
+            const reconnected = await reconnectBrowserWallet(
+              match,
+              storedBrowser.address,
+            )
+            if (reconnected && !cancelled) {
+              onConnect({
+                account: reconnected.address,
+                provider: reconnected.provider,
+                address: reconnected.address,
+                mode: 'browser',
+                label: match.name,
+              })
+              // Keep the stored entry fresh (wallet may have switched accounts).
+              saveStoredBrowserWallet({
+                rdns: match.rdns,
+                uuid: match.uuid,
+                name: match.name,
+                address: reconnected.address,
+              })
+              return
+            }
+          }
+        } catch {
+          /* fall through to the local-key restore below */
+        }
+        // Wallet gone or no longer authorized: forget it.
+        clearStoredBrowserWallet()
+      }
+      if (cancelled) return
+      const stored = loadStoredKey()
+      if (!stored) return
+      try {
+        const account = accountFromPrivateKey(stored)
+        onConnect({
+          account,
+          address: account.address,
+          mode: 'localkey',
+          label: 'Local testnet key',
+        })
+      } catch {
+        window.localStorage.removeItem(LOCAL_KEY_STORAGE)
+      }
+    }
+    void restore()
+    return () => {
+      cancelled = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -121,6 +174,13 @@ export default function WalletBar({
     try {
       const connected = await connectBrowserWallet(w)
       setShowPicker(false)
+      // Remember the pick so a refresh restores it (see the mount effect).
+      saveStoredBrowserWallet({
+        rdns: w.rdns,
+        uuid: w.uuid,
+        name: w.name,
+        address: connected.address,
+      })
       onConnect({
         account: connected.address,
         provider: connected.provider,
@@ -189,6 +249,13 @@ export default function WalletBar({
     onDisconnect()
   }
 
+  const disconnectBrowser = () => {
+    // Forget the pick so a refresh does not silently reconnect a wallet
+    // the user deliberately disconnected.
+    clearStoredBrowserWallet()
+    onDisconnect()
+  }
+
   if (wallet) {
     return (
       <div className="walletbar walletbar--connected">
@@ -209,7 +276,7 @@ export default function WalletBar({
         </a>
         <button
           className="btn btn-ghost btn-sm"
-          onClick={() => (wallet.mode === 'localkey' ? disconnectLocalKey() : onDisconnect())}
+          onClick={() => (wallet.mode === 'localkey' ? disconnectLocalKey() : disconnectBrowser())}
         >
           Disconnect{wallet.mode === 'localkey' ? ' + forget key' : ''}
         </button>
