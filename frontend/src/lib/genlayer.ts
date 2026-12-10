@@ -115,6 +115,28 @@ export interface WriteAccount {
 }
 
 /**
+ * The per-call `account` genlayer-js expects in writeContract /
+ * estimateTransactionFeesForWrite. It reads `senderAccount.address` when
+ * encoding the consensus tx — a plain address *string* has no `.address`
+ * property, so the sender encoded as `undefined` and viem threw
+ * `Address "undefined" is invalid` on EVERY browser-wallet write
+ * (Rabby/MetaMask), while the local-key path worked because it passes a
+ * viem Account object. The header still showed the right address because
+ * display uses `w.address`, not `w.account`.
+ *
+ * Do NOT "fix" this by passing the object as `config.account` in
+ * getWriteClient: genlayer-js only routes eth_sendTransaction /
+ * personal_sign to the browser provider when
+ * `typeof config.account !== 'object'`, so the client config must keep
+ * the raw string — only the per-call account is wrapped here.
+ */
+export function sdkAccount(w: WriteAccount): Account | Address {
+  return typeof w.account === 'string'
+    ? { address: w.address, type: 'json-rpc' }
+    : w.account
+}
+
+/**
  * Write client for a connected wallet. For a browser wallet the provider
  * signs (MetaMask popup); for a local key the SDK signs in-memory.
  * The caller must have switched the browser wallet to Studionet first
@@ -123,6 +145,10 @@ export interface WriteAccount {
  */
 export function getWriteClient(w: WriteAccount): GenLayerClient {
   if (w.mode === 'browser') {
+    // Keep the raw address STRING as config.account on purpose:
+    // genlayer-js routes eth_sendTransaction/personal_sign to the browser
+    // provider only when `typeof config.account !== 'object'`. The
+    // per-call account is wrapped by sdkAccount() in writeAndFinalize.
     return createClient({
       chain: studionet,
       account: w.account as Address,
@@ -379,7 +405,7 @@ async function estimateFeesFor(
   // feeValue ~100000000000010352).
   try {
     return await client.estimateTransactionFeesForWrite({
-      account: w.account as never,
+      account: sdkAccount(w) as never,
       address: requireContract(),
       functionName,
       args: args as never,
@@ -426,7 +452,7 @@ export async function writeAndFinalize(
     opts.value,
   )
   const hash = (await client.writeContract({
-    account: w.account as never,
+    account: sdkAccount(w) as never,
     address: requireContract(),
     functionName,
     args: args as never,
