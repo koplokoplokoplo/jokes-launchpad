@@ -749,6 +749,13 @@ select:disabled {
   opacity: 1;
 }
 
+/* While the popover is open, its message sits right under the icons —
+   a hover tooltip would paint over it (the tip is z-index 50, the
+   popover 40), so the labels stay hidden until the popover closes. */
+.walletbar--connect:has(.wallet-popover) .wallet-tip {
+  display: none;
+}
+
 /* One shared dropdown under the wallet cluster: the local-key form,
    connect errors and the add-network message stack vertically inside
    it, so two of them can never sit on top of each other. */

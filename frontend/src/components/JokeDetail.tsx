@@ -72,43 +72,55 @@ export default function JokeDetail({
     setLoading(true)
     setError('')
     setNotFound(false)
-    try {
-      // Check the count FIRST: an id past the end (/joke/999) is a
-      // certain "not found" however the SDK phrases a revert, and a
-      // read failure must never be reported as a transaction error.
-      const count = await fetchJokeCount()
-      if (id >= count) {
-        setNotFound(true)
+    // A read can fail transiently (the Studio RPC drops a call now and
+    // then — the board hit the same thing) — retry twice with a short
+    // pause before telling the user it failed. A definitive "no such
+    // joke" never retries.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        // Check the count FIRST: an id past the end (/joke/999) is a
+        // certain "not found" however the SDK phrases a revert, and a
+        // read failure must never be reported as a transaction error.
+        const count = await fetchJokeCount()
+        if (id >= count) {
+          setNotFound(true)
+          setLoading(false)
+          return
+        }
+        const [j, t] = await Promise.all([fetchJoke(id), fetchToken(id)])
+        // get_joke reverts for a missing id, but a zeroed record is the
+        // same signal if the read path ever returns one.
+        if (!j.text && !j.name && !j.symbol) {
+          setNotFound(true)
+        } else {
+          setJoke(j)
+          setToken(t)
+          setUpdatedAt(new Date())
+          if (wallet) {
+            setMyBalance(await fetchBalance(wallet.address, id).catch(() => null))
+          }
+        }
+        setLoading(false)
         return
-      }
-      const [j, t] = await Promise.all([fetchJoke(id), fetchToken(id)])
-      // get_joke reverts for a missing id, but a zeroed record is the
-      // same signal if the read path ever returns one.
-      if (!j.text && !j.name && !j.symbol) {
-        setNotFound(true)
-      } else {
-        setJoke(j)
-        setToken(t)
-        setUpdatedAt(new Date())
-        if (wallet) {
-          setMyBalance(await fetchBalance(wallet.address, id).catch(() => null))
+      } catch (e) {
+        if (attempt === 2) {
+          const msg = e instanceof Error ? e.message : String(e)
+          if (/no such joke|not found|revert/i.test(msg)) {
+            setNotFound(true)
+          } else {
+            // A read is not a transaction — never show the tx-failure text
+            // (or its "Details" control, which does not exist here).
+            setError(
+              /failed to fetch|network|timeout|timed out/i.test(msg)
+                ? 'Could not reach the Studionet RPC — the joke did not load. Check your connection and try again.'
+                : 'Could not load this joke from the contract. Try refreshing the page.',
+            )
+          }
+          setLoading(false)
+        } else {
+          await new Promise((r) => window.setTimeout(r, 1000))
         }
       }
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e)
-      if (/no such joke|not found|revert/i.test(msg)) {
-        setNotFound(true)
-      } else {
-        // A read is not a transaction — never show the tx-failure text
-        // (or its "Details" control, which does not exist here).
-        setError(
-          /failed to fetch|network|timeout|timed out/i.test(msg)
-            ? 'Could not reach the Studionet RPC — the joke did not load. Check your connection and try again.'
-            : 'Could not load this joke from the contract. Try refreshing the page.',
-        )
-      }
-    } finally {
-      setLoading(false)
     }
   }, [id, wallet])
 
@@ -170,13 +182,18 @@ export default function JokeDetail({
       <main>
         <section className="panel detail-panel not-found">
           <p className="big-emoji">😂</p>
-          <h1>Joke not found.</h1>
+          <h1>{error ? 'Could not load this joke.' : 'Joke not found.'}</h1>
           <p className="muted">
             {error ||
               (Number.isInteger(id)
                 ? `There is no joke #${id} on the contract yet — the board only goes up to the latest submission.`
                 : 'That joke number does not exist. Joke numbers are whole numbers starting at 0.')}
           </p>
+          {error && (
+            <button className="btn btn-primary" onClick={() => void load()}>
+              Try again
+            </button>
+          )}{' '}
           <a className="btn btn-primary" href="/" onClick={backToBoard}>
             Back to the board
           </a>

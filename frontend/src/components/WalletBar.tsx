@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Address } from 'viem'
 import { isAddress } from 'viem'
@@ -65,6 +65,22 @@ export default function WalletBar({
   const [keyInput, setKeyInput] = useState('')
   const [keyError, setKeyError] = useState('')
   const [networkMsg, setNetworkMsg] = useState('')
+  // Success feedback is a toast: it clears itself after 5 s so it
+  // never sits on the page forever. Errors stay until the next action
+  // — they carry instructions worth re-reading.
+  const networkMsgTimer = useRef<number | null>(null)
+  const clearNetworkMsgTimer = () => {
+    if (networkMsgTimer.current !== null) {
+      window.clearTimeout(networkMsgTimer.current)
+      networkMsgTimer.current = null
+    }
+  }
+  const flashNetworkMsg = (msg: string) => {
+    clearNetworkMsgTimer()
+    setNetworkMsg(msg)
+    networkMsgTimer.current = window.setTimeout(() => setNetworkMsg(''), 5000)
+  }
+  useEffect(() => clearNetworkMsgTimer, [])
 
   useEffect(() => {
     if (!wallet) {
@@ -218,6 +234,7 @@ export default function WalletBar({
   }
 
   const addNetwork = async () => {
+    clearNetworkMsgTimer()
     setNetworkMsg('')
     setBusy(true)
     try {
@@ -227,7 +244,7 @@ export default function WalletBar({
         return
       }
       await addStudionetNetwork(found[0].provider)
-      setNetworkMsg(`Studionet added to ${found[0].name}. You can now connect.`)
+      flashNetworkMsg(`Studionet added to ${found[0].name}. You can now connect.`)
     } catch (e) {
       setNetworkMsg(e instanceof Error ? e.message : 'Could not add the network.')
     } finally {
