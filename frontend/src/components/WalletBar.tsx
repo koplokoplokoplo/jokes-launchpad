@@ -310,22 +310,27 @@ export default function WalletBar({
   }
 
   return (
-    <div className="walletbar">
-      <button className="btn btn-primary" onClick={openPicker} disabled={discovering || busy}>
+    <div className="walletbar walletbar--connect">
+      <button className="btn btn-primary btn-sm" onClick={openPicker} disabled={discovering || busy}>
         {discovering ? 'Looking for wallets…' : busy ? 'Working…' : 'Connect wallet'}
       </button>
-      <button className="btn btn-ghost btn-sm" onClick={addNetwork} disabled={busy}>
-        Add Studionet to wallet
-      </button>
-      <button
-        className="btn btn-ghost btn-sm"
-        onClick={() => {
-          setShowPicker(false)
-          setShowLocalKey(!showLocalKey)
-        }}
-      >
-        {showLocalKey ? 'Hide local-key connect' : 'Or connect with a testnet key'}
-      </button>
+      <div className="wallet-minis">
+        <button className="wallet-mini" onClick={addNetwork} disabled={busy}>
+          Add Studionet to wallet
+        </button>
+        <span className="wallet-mini-sep" aria-hidden="true">
+          ·
+        </span>
+        <button
+          className="wallet-mini"
+          onClick={() => {
+            setShowPicker(false)
+            setShowLocalKey(!showLocalKey)
+          }}
+        >
+          {showLocalKey ? 'Hide local-key connect' : 'Or connect with a testnet key'}
+        </button>
+      </div>
       {showPicker &&
         createPortal(
           <div className="modal-backdrop" onClick={() => setShowPicker(false)}>
