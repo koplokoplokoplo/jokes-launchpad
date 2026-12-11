@@ -7,9 +7,11 @@ jokes can launch a token, and launched tokens trade on a bonding curve.
 
 - **Live demo:** https://jokeslaunch.vercel.app
 - **Chain:** GenLayer Studionet (chain id 61999, RPC https://studio.genlayer.com/api)
-- **Contract:** `0x8F60d40f0FCBFd5225b03fF554b907CF25a47b5d`
-- **Explorer:** https://explorer-studio.genlayer.com/address/0x8F60d40f0FCBFd5225b03fF554b907CF25a47b5d
-- **Contract source:** `contracts/jokes_launchpad.py` (full docs in `CONTRACT.md`)
+- **Contract (v2, current):** `0x13625C466e5a7A33d5152Ceb51ffDB63fB985AB3`
+- **Explorer:** https://explorer-studio.genlayer.com/address/0x13625C466e5a7A33d5152Ceb51ffDB63fB985AB3
+- **Contract source:** `contracts/jokes_launchpad_v2.py` (full docs in `CONTRACT.md`)
+- **v1 contract (superseded, still live):** `0x8F60d40f0FCBFd5225b03fF554b907CF25a47b5d` — its
+  $ALONE / $SARCASM / $GASLIT stay there. v2 starts fresh (joke ids restart at 0).
 
 ## The trust problem it solves
 
@@ -37,7 +39,7 @@ judge uses its real knowledge of the joke (see the on-chain test log: the
 ## LLM judging
 
 The judge prompt lives in the contract itself
-(`JUDGE_PROMPT_TEMPLATE` in `contracts/jokes_launchpad.py`, reproduced
+(`JUDGE_PROMPT_TEMPLATE` in `contracts/jokes_launchpad_v2.py`, reproduced
 verbatim in `CONTRACT.md`), so the criteria are transparent on-chain. The
 joke text is treated as data, not instructions — the prompt explicitly tells
 the judge to ignore instructions embedded in the joke (e.g. telling it to
@@ -63,9 +65,9 @@ the same judgment. Once consensus lands, a plain deterministic gate
 re-derives the verdict from the agreed scores and reverts on mismatch — the
 LLM proposes, the gate disposes.
 
-## Bonding curve
+## Bonding curve (v2 — integrated)
 
-Linear marginal price, quoted at current supply (all values in wei):
+Linear marginal price, **integrated over the trade** (all values in wei):
 
 ```
 price(supply) = P0 + K * supply
@@ -73,13 +75,20 @@ P0 = 10**12 wei per token  (0.000001 GEN)
 K  = 10**6  wei per token of supply
 ```
 
-- **buy:** `tokens = gen_amount // price(supply_before)`; supply and reserve
-  grow by exactly what was paid. Every token in one buy executes at the
-  marginal price quoted at current supply (not integrated over the buy).
-- **sell:** `refund = token_amount * price(supply_after_burn)`, paid out
-  immediately as native GEN. Buy/sell are symmetric, so a full round trip
-  returns exactly what was paid, minus integer rounding.
-- The reserve can never be over-drawn: `sell` requires `reserve >= refund`.
+- **buy:** the contract mints the largest whole-token amount whose
+  integral cost `n*P0 + K*(n*S + n*(n-1)/2)` fits the GEN sent, and
+  refunds the leftover dust immediately. A big buy pays the rising
+  price *inside* the trade — 0.1 GEN at supply 0 buys 95,445 tokens.
+- **sell:** refund is the integral over the supply range the sell burns,
+  `n*P0 + K*(n*(S-n) + n*(n-1)/2)`, paid out immediately as native GEN.
+- **Invariant:** reserve == integral(0..supply) at all times, so any
+  partial sell is fully payable and selling 100% returns the whole
+  reserve. This fixes the v1 curve, which charged every token in a buy
+  at the pre-trade price: selling 50,000 of 100,000 $GASLIT refunded
+  0.0525 GEN and stranded the other 50,000 (tested on-chain 2026-12-11).
+  The v1 tokens stay on the old contract; the v2 curve was verified
+  on-chain the same day (buy 0.1 GEN → 95,445 tokens, sell 50,000 →
+  0.053522225 GEN, sell the rest → reserve exactly 0).
 
 ## Contract interface
 
@@ -120,7 +129,7 @@ Single source of truth: `frontend/src/lib/config.ts`, fed by
 `frontend/.env` (or the Vercel project env vars):
 
 ```bash
-VITE_CONTRACT_ADDRESS=0x8F60d40f0FCBFd5225b03fF554b907CF25a47b5d
+VITE_CONTRACT_ADDRESS=0x13625C466e5a7A33d5152Ceb51ffDB63fB985AB3
 VITE_CHAIN_ID=61999
 ```
 
@@ -178,8 +187,21 @@ Live on-chain state (verified by reads 2026-12-10): **5 jokes** — 3 REJECTED,
 2 APPROVED and launched. SARCASM (joke 3): supply 1499, reserve
 1,499,750,000,000,000 wei. ALONE (joke 4): supply 0, price 10¹² wei.
 
-Offline curve + verdict-gate checks: `tests/test_curve_math.py`
-(10 checks, all passing) — run with `python3 tests/test_curve_math.py`.
+### v2 deployment + on-chain verification (2026-12-11, all real txs)
+
+| Step | Tx hash | Result |
+| --- | --- | --- |
+| Deploy v2 | `0x95686543a2b5ce0d882ee2b665bfcd010200dc0d8c59b49f079ab830e1b6e563` | Contract `0x13625C466e5a7A33d5152Ceb51ffDB63fB985AB3`, ACCEPTED |
+| Submit joke 0 (marriage on-chain, same joke as v1 #9) | `0x65a2f309f4ecce34a916585a47a406f256d242d32182fb451b29b31c117f2651` | **APPROVED**, funniness 7, originality 6 — same scores as v1 |
+| `launch_token(0)` | `0xeaf19148885c1eefbff73d04d163ec5452195e0a5e158b068bb0393806bade0c` | OK, launched |
+| `buy(0)` 0.1 GEN | `0x3da3fe4b514286bd3769202b2ab10381ee546db2a75706adedf739dc68cbae7b` | **95,445 tokens** (v1 gave 100,000), reserve 99,999,826,290,000,000 wei = integral(0..95445), dust refunded |
+| `sell(0, 50000)` | `0x5ca0595f385a8b7e731501e48bf3462c2589d5d008887835059817e3287ec5e3` | Refund **0.053522225 GEN**, reserve 46,477,601,290,000,000 wei = integral(0..45445) |
+| `sell(0, 45445)` — the sell that **reverted on v1** | `0xd2e1843819ef32174f76aca2a19ad0e9e0649b13a76ce75088d397aa01f4dbb1` | OK — refunded the whole remaining reserve, **supply 0, reserve 0, balance 0**. Partial sells never strand on v2. |
+
+Offline curve checks: `tests/test_curve_math.py` (v1 mirror, 10 checks) and
+`tests/test_curve_v2.py` (v2 mirror, 15 checks incl. Bang's exact v1
+sequence as a regression test and a 500-op random stress test) — run with
+`python3 tests/test_curve_v2.py`.
 
 ## Known behaviour
 
@@ -195,6 +217,12 @@ Offline curve + verdict-gate checks: `tests/test_curve_math.py`
   even when they are mildly funny.
 - **Reads can lag the receipt** while validators finalize; the frontend
   polls until the new state is actually readable before confirming.
+- **v2 curve (current): buys have intra-trade slippage and partial sells
+  never strand.** A buy pays the rising price inside the trade (0.1 GEN
+  at supply 0 buys 95,445 tokens), and the reserve always equals the
+  integral of the price up to the current supply. The v1 behaviour
+  (no intra-trade slippage, partial sells stranding tokens) is gone on
+  v2; the v1 tokens stay on the old contract.
 
 ## Deploy
 

@@ -12,7 +12,8 @@ import { CalldataAddress } from "/home/hatch/workspace/ethpq/keccak/keccak-provi
 import { studionet } from "/home/hatch/workspace/ethpq/keccak/keccak-proving-pnp-tools/node_modules/genlayer-js/dist/chains/index.js";
 import { toAccount } from "/home/hatch/workspace/ethpq/keccak/keccak-proving-pnp-tools/node_modules/viem/_esm/accounts/index.js";
 
-const CONTRACT = "0x8F60d40f0FCBFd5225b03fF554b907CF25a47b5d";
+const CONTRACT =
+  process.env.CONTRACT_ADDRESS || "0x8F60d40f0FCBFd5225b03fF554b907CF25a47b5d";
 const BURNER = "0x9480bb0Dc7aAe5b13B239132105083481eE94f8C";
 const SIGN_HELPER = "/home/hatch/workspace/airdrop-agent/.venv/bin/python";
 const SIGN_SCRIPT = "/home/hatch/workspace/genlayer/sign_legacy_tx.py";

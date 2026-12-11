@@ -457,9 +457,9 @@ function CurveChart({
       </svg>
       <p className="muted small">
         The curve itself — price at each supply level — not a price
-        history. No trade history exists on-chain to plot. A buy of any
-        size executes entirely at the pre-trade price; the higher price
-        applies to the next buyer.
+        history. No trade history exists on-chain to plot. A buy pays
+        the rising price inside the trade (the cost is the integral of
+        the curve over the tokens it mints).
       </p>
     </div>
   )

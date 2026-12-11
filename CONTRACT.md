@@ -4,17 +4,31 @@ A meme-token launchpad on GenLayer where an on-chain LLM judges every joke
 before it can launch as a token. Only jokes the LLM rates genuinely funny
 **and** original may launch; everything else stays a joke, not a token.
 
-## Live deployment
+## Live deployment (v2, current)
 
 | Item | Value |
 | --- | --- |
 | Chain | Studionet (chain ID 61999), RPC `https://studio.genlayer.com/api` |
+| Contract | `0x13625C466e5a7A33d5152Ceb51ffDB63fB985AB3` |
+| Explorer | https://explorer-studio.genlayer.com/address/0x13625C466e5a7A33d5152Ceb51ffDB63fB985AB3 |
+| Deploy tx | `0x95686543a2b5ce0d882ee2b665bfcd010200dc0d8c59b49f079ab830e1b6e563` |
+| Deployer | Burner `0x9480bb0Dc7aAe5b13B239132105083481eE94f8C` (GenLayer profile 941) |
+| Contract version | v0.2.0, `py-genlayer:1jb45aa8ynh2a9c9xn3b7qqh8sm5q93hwfp7jqmwsfhh8jpz09h6` |
+| Source | `contracts/jokes_launchpad_v2.py` (single file, 18,181 bytes, no bootstrapper needed) |
+
+## v1 deployment (superseded, still live)
+
+| Item | Value |
+| --- | --- |
 | Contract | `0x8F60d40f0FCBFd5225b03fF554b907CF25a47b5d` |
 | Explorer | https://explorer-studio.genlayer.com/address/0x8F60d40f0FCBFd5225b03fF554b907CF25a47b5d |
 | Deploy tx | `0xf6c8c297782de73587454143327b329cd85756a25e03dfbc88d56c1a1925aea5` |
-| Deployer | Burner `0x9480bb0Dc7aAe5b13B239132105083481eE94f8C` (GenLayer profile 941) |
-| Contract version | v0.1.0, `py-genlayer:1jb45aa8ynh2a9c9xn3b7qqh8sm5q93hwfp7jqmwsfhh8jpz09h6` |
-| Source | `contracts/jokes_launchpad.py` (single file, 15,597 bytes, no bootstrapper needed) |
+| Contract version | v0.1.0 |
+| Source | `contracts/jokes_launchpad.py` |
+
+v1 stays live and immutable; its tokens ($ALONE, $SARCASM, $GASLIT) stay
+there. v2 starts fresh — joke ids restart at 0 — because the curve fix
+changes buy/sell economics and the two contracts cannot share state.
 
 ## Public method interface (as deployed — verified via `getContractSchemaForCode`)
 
@@ -48,9 +62,9 @@ APPROVED iff funniness >= 7 AND originality >= 5 AND appropriateness == pass
 else REJECTED (reason stored on-chain)
 ```
 
-## Bonding curve
+## Bonding curve (v2 — integrated)
 
-Linear marginal price, quoted at current supply (all values in wei):
+Linear marginal price, integrated over the trade (all values in wei):
 
 ```
 price(supply) = P0 + K * supply
@@ -58,22 +72,61 @@ P0 = 10**12 wei per token  (0.000001 GEN)
 K  = 10**6  wei per token of supply
 ```
 
-- **buy:** `tokens = gen_amount // price(supply_before)`; supply and reserve
-  grow by exactly what was paid. Every token in one buy executes at the
-  marginal price quoted at current supply (not integrated over the buy).
-- **sell:** `refund = token_amount * price(supply_after_burn)`, paid out
-  immediately as native GEN (direct transfer — the same push pattern as the
-  resolver's `redeem()`). Buy/sell are symmetric, so a full round trip
-  returns exactly what was paid, minus integer rounding.
-- The reserve can never be over-drawn: `sell` requires `reserve >= refund`,
-  and the refund formula guarantees `refund <= reserve` for any history of
-  buys at the same curve.
+- **buy:** the contract mints the largest whole-token amount `n` whose
+  integral cost `cost(n) = n*P0 + K*(n*S + n*(n-1)/2)` fits the GEN
+  sent, and refunds the dust (`sent - cost`) immediately as native GEN.
+  A big buy pays the rising price *inside* the trade (intra-trade
+  slippage exists): 0.1 GEN at supply 0 buys 95,445 tokens.
+- **sell:** `refund(n) = n*P0 + K*(n*(S-n) + n*(n-1)/2)` — the integral
+  of the price over `[S-n, S)` — paid out immediately as native GEN
+  (direct transfer — the same push pattern as the resolver's
+  `redeem()`).
+- **Invariant:** `reserve == integral(0..supply) == S*P0 +
+  K*S*(S-1)/2` at all times (zero dust by design, since buy dust is
+  refunded, not kept). Every buy adds exactly the integral it mints;
+  every sell subtracts exactly the integral it burns — so any partial
+  sell is always payable and selling 100% returns the whole reserve.
 
-Worked example (verified on-chain, joke 3): buy 0.001 GEN (`10**15` wei) at
-supply 0 → price `10**12` → **1000 tokens**, supply 1000, reserve `10**15`,
-price rises to `1,001,000,000,000`. Sell 500 → new supply 500 →
-price `1,000,500,000,000` → refund `500 * 1,000,500,000,000 =
-500,250,000,000,000` wei; supply 500, reserve `499,750,000,000,000`.
+Worked example (verified on-chain, v2 joke 0, 2026-12-11): buy 0.1 GEN
+(`10**17` wei) at supply 0 → **95,445 tokens**, cost
+`99,999,826,290,000,000` wei, dust `173,710,000,000` wei refunded,
+supply 95,445, reserve `99,999,826,290,000,000`, price rises to
+`1,095,445,000,000`. Sell 50,000 → refund `53,522,225,000,000,000`
+wei (0.053522225 GEN); supply 45,445, reserve `46,477,601,290,000,000`.
+Sell the remaining 45,445 → refund `46,477,601,290,000,000` wei;
+supply 0, reserve **0**. The round trip returns exactly what was paid
+(cost + refunded dust = 0.1 GEN).
+
+### Why v2 exists — the v1 bug
+
+v1 charged every token in a buy at `price(supply_before)` and paid
+every token in a sell at `price(supply_after_burn)`. A buy added
+`n * price(S)` to the reserve, but the curve value of those n tokens
+is the integral — bigger by `K*n*(n-1)/2`. The reserve always lagged,
+so the first partial seller took more than their share and the rest
+stranded: Bang's on-chain test (2026-12-11) sold 50,000 of 100,000
+$GASLIT for 0.0525 GEN, leaving reserve 0.0475 GEN, while selling the
+other 50,000 needed 0.05 GEN — the contract rejected it. The v1
+docstring claim "refund <= reserve for any history" was **false**;
+v2 proves solvency by construction instead.
+
+### v2 deploy notes — GenVM header quirk (bisected 2026-12-11)
+
+The first v2 draft failed Studio schema validation with
+`invalid_contract runner malformed`, although the code was correct
+(the same math passes `tests/test_curve_v2.py` 15/15). Bisecting
+against the passing v1 file isolated it to the file **header**: the
+contract file must start with exactly two comment lines — line 1 the
+version, line 2 the `# { "Depends": ... }` JSON — followed by
+`from genlayer import *`. Any extra comment line between the Depends
+line and the import breaks compilation (a blank line is tolerated, a
+comment line is not). Size (18,181 vs 15,597 bytes), the docstring,
+non-ASCII em-dashes, and the binary-search loop were all ruled out
+one by one; the header alone reproduced the failure. The v2 file now
+uses the v1-style two-line header, and `max_affordable` uses a bounded
+`for _ in range(80)` loop instead of `while` (same result, no stdlib
+question). `scripts/schema_check.mjs` validates a contract without
+deploying — use it before any future deploy.
 
 ## LLM judge prompt (verbatim — also the `JUDGE_PROMPT_TEMPLATE` constant in the contract)
 
@@ -206,6 +259,24 @@ Final on-chain state (verified by reads 2026-12-10 ~15:00 WIB): **5 jokes**
 `1,499,750,000,000,000` wei, burner balance **1499 SARCASM**; ALONE supply 0,
 reserve 0, price `10**12`.
 
+### v2 on-chain verification (2026-12-11, same day as deploy)
+
+Same sequence as Bang's v1 test, on the v2 contract
+`0x13625C466e5a7A33d5152Ceb51ffDB63fB985AB3`, burner `0x9480…`:
+
+| # | Step | Tx hash | Result |
+| --- | --- | --- | --- |
+| 0 | Deploy v2 | `0x95686543a2b5ce0d882ee2b665bfcd010200dc0d8c59b49f079ab830e1b6e563` | Contract `0x13625C466e5a7A33d5152Ceb51ffDB63fB985AB3`, status 5 (ACCEPTED) |
+| 1 | Submit joke 0 (marriage on-chain — same joke as v1 #9) | `0x65a2f309f4ecce34a916585a47a406f256d242d32182fb451b29b31c117f2651` | **APPROVED**, funniness 7, originality 6 — identical scores to v1 |
+| 2 | `launch_token(0)` | `0xeaf19148885c1eefbff73d04d163ec5452195e0a5e158b068bb0393806bade0c` | OK, `launched=1`, supply 0, price `10**12` |
+| 3 | `buy(0)` with `10**17` wei (0.1 GEN) | `0x3da3fe4b514286bd3769202b2ab10381ee546db2a75706adedf739dc68cbae7b` | **95,445 tokens** (v1: 100,000), reserve `99,999,826,290,000,000` wei = integral(0..95445), dust `173,710,000,000` wei refunded, price `1,095,445,000,000` |
+| 4 | `sell(0, 50000)` | `0x5ca0595f385a8b7e731501e48bf3462c2589d5d008887835059817e3287ec5e3` | Refund **53,522,225,000,000,000 wei (0.053522225 GEN)**; supply 45,445, reserve `46,477,601,290,000,000` = integral(0..45445) |
+| 5 | `sell(0, 45445)` — the sell that **reverted on v1** | `0xd2e1843819ef32174f76aca2a19ad0e9e0649b13a76ce75088d397aa01f4dbb1` | OK — refund `46,477,601,290,000,000` wei; **supply 0, reserve 0, balance 0**. No stranding. |
+
+Round trip: 0.1 GEN in (cost 0.09999982629 GEN + dust 0.00000017371 GEN
+refunded at buy time), 0.09999982629 GEN back out across the two sells —
+exactly whole, minus consensus fees (~0.1 GEN per write).
+
 ## Known behaviours / tuning notes
 
 - **Borderline jokes can end UNDETERMINED** (txs #2 and #5): when validators
@@ -218,9 +289,15 @@ reserve 0, price `10**12`.
 - **Score tolerance is ±1** in the comparative principle (verdict must match
   exactly). Widening it would not have saved the two UNDETERMINED cases —
   those were verdict splits, not score drift.
-- **Offline tests:** `tests/test_curve_math.py` mirrors the curve + verdict
-  gate in pure Python (10 checks, all passing) — run with
-  `python3 tests/test_curve_math.py`.
+- **Offline tests:** `tests/test_curve_math.py` mirrors the v1 curve +
+  verdict gate in pure Python (10 checks, all passing), and
+  `tests/test_curve_v2.py` mirrors the v2 integrated curve (15 checks,
+  all passing, incl. Bang's exact v1 sequence as a regression test and a
+  500-op random stress test) — run with `python3 tests/test_curve_v2.py`.
+- **v2 curve behaviour:** buys have intra-trade slippage (a big buy pays
+  the rising price inside the trade) and partial sells never strand —
+  reserve == integral(0..supply) always. The v1 behaviour is documented
+  in "Why v2 exists" above; the v1 tokens stay on the old contract.
 - Burner balance was ~62.7 GEN before this session and 99.996 GEN after
   (nonce 27 → 38, exactly the 11 txs above); the increase came from
   elsewhere, not from this task's spending (~1.1 GEN in fees + 0.001 GEN buy

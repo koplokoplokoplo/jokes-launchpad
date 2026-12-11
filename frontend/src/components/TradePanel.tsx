@@ -8,7 +8,6 @@ import {
   formatGen,
   formatTokenCount,
   humanizeError,
-  maxSellable,
   parseGen,
   parseTokenCount,
   quoteBuy,
@@ -33,13 +32,14 @@ const LARGE_BUY_WARN_WEI = 10n * 10n ** 18n
 /**
  * Buy/sell panel for one launched token.
  *
- * Quotes use the CONTRACT's exact math (see lib/genlayer.ts):
- *   buy:  tokens = GEN // priceAt(supply) — every token at the
- *         pre-trade marginal price; the price then moves to
- *         priceAt(supply + tokens).
- *   sell: refund = tokens * priceAt(supply - tokens) — the price is
- *         taken AFTER the burn, so a sell always pays slightly less
- *         per token than the current spot price.
+ * Quotes use the CONTRACT's exact math (v2, integrated curve — see
+ * lib/genlayer.ts):
+ *   buy:  the contract mints the largest n whose integral cost
+ *         n*P0 + K*(n*S + n*(n-1)/2) fits the GEN sent, and refunds
+ *         the dust immediately. A big buy pays the rising price inside
+ *         the trade, so 0.1 GEN at supply 0 buys 95,445 tokens.
+ *   sell: refund is the integral over [S-n, S) — every partial sell
+ *         is fully payable and selling all returns the whole reserve.
  * The panel never shows an estimate the contract cannot actually pay:
  * sells are validated against total supply, your balance, and the
  * reserve before any number is shown.
@@ -188,18 +188,6 @@ export default function TradePanel({
   let amountWarning = ''
   let quoteOut: string | null = null
   let impactLine = ''
-  // Partial-sell stranding (verified on-chain, $GASLIT): the first
-  // partial sell takes more than its share of the reserve, so the
-  // REMAINDER may become unsellable. Computed only when the sell is
-  // otherwise valid and your balance is known.
-  let partialSell: {
-    selling: bigint
-    balance: bigint
-    remaining: bigint
-    maxStillSellable: bigint
-    stranded: bigint
-    reserveAfter: bigint
-  } | null = null
   if (amount.trim() !== '' && token) {
     if (side === 'buy') {
       let genWei: bigint | null = null
@@ -222,7 +210,7 @@ export default function TradePanel({
             q.priceBefore > 0n
               ? Number(((q.priceAfter - q.priceBefore) * 10_000n) / q.priceBefore) / 100
               : 0
-          impactLine = `Price ${formatGen(q.priceBefore)} → ${formatGen(q.priceAfter)} GEN per token after this buy (+${pct.toFixed(2)}%). The contract charges the pre-trade price for all ${formatTokenCount(q.tokens)} tokens.`
+          impactLine = `Price ${formatGen(q.priceBefore)} → ${formatGen(q.priceAfter)} GEN per token after this buy (+${pct.toFixed(2)}%). The price rises inside the trade — you pay the integral of the curve, not the pre-trade price for all ${formatTokenCount(q.tokens)} tokens.${q.dust > 0n ? ` ${formatGen(q.dust)} GEN dust is refunded immediately.` : ''}`
           if (genWei > LARGE_BUY_WARN_WEI && !(wallet && genBalance !== null && genWei <= genBalance)) {
             amountWarning =
               'Unusually large — test wallets usually hold far less GEN. The trade will fail if your wallet does not hold this much.'
@@ -253,21 +241,7 @@ export default function TradePanel({
               q.priceBefore > 0n
                 ? Number(((q.priceBefore - q.priceAfter) * 10_000n) / q.priceBefore) / 100
                 : 0
-            impactLine = `Price ${formatGen(q.priceBefore)} → ${formatGen(q.priceAfter)} GEN per token after this sell (−${pct.toFixed(2)}%). The refund uses the post-burn price, so it is slightly less per token than the current spot price.`
-            // Partial sell? Work out what happens to the REMAINDER.
-            if (wallet && myBalance !== null && tokens < myBalance) {
-              const remaining = myBalance - tokens
-              const reserveAfter = reserve - q.refund
-              const maxStill = maxSellable(supply - tokens, reserveAfter, remaining)
-              partialSell = {
-                selling: tokens,
-                balance: myBalance,
-                remaining,
-                maxStillSellable: maxStill,
-                stranded: remaining - maxStill,
-                reserveAfter,
-              }
-            }
+            impactLine = `Price ${formatGen(q.priceBefore)} → ${formatGen(q.priceAfter)} GEN per token after this sell (−${pct.toFixed(2)}%). The refund is the integral of the price over the tokens you burn, so any partial sell is fully payable — selling all returns the whole reserve.`
           }
         }
       }
@@ -438,8 +412,8 @@ export default function TradePanel({
                 disabled={busy || myBalance === null}
                 title={
                   p < 100
-                    ? `${p}% of your balance — a partial sell can strand the rest; the warning below shows by how much.`
-                    : 'Sell your whole balance in one transaction — the only way to exit completely.'
+                    ? `${p}% of your balance`
+                    : 'Sell your whole balance in one transaction.'
                 }
               >
                 {p === 100 ? '100% (sell all)' : `${p}%`}
@@ -460,51 +434,6 @@ export default function TradePanel({
           the exact amount. No slippage setting: writes carry exact amounts.
         </span>
       </div>
-      {side === 'sell' && partialSell && (
-        <div className="partial-warn" role="alert">
-          <strong>⚠️ Partial sell — the rest may get stranded.</strong>
-          <p>
-            Selling {formatTokenCount(partialSell.selling)} of your{' '}
-            {formatTokenCount(partialSell.balance)} ${joke.symbol} leaves{' '}
-            {formatTokenCount(partialSell.remaining)} tokens.
-            {partialSell.stranded > 0n ? (
-              <>
-                {' '}After this sell, only{' '}
-                {formatTokenCount(partialSell.maxStillSellable)} of those{' '}
-                {formatTokenCount(partialSell.remaining)} can still be sold
-                (reserve left: {formatGen(partialSell.reserveAfter)} GEN) —{' '}
-                <strong>
-                  {formatTokenCount(partialSell.stranded)} would be stranded
-                </strong>{' '}
-                until a new buyer adds reserve. This is how $GASLIT stranded
-                50,000 tokens on-chain.
-              </>
-            ) : (
-              <>
-                {' '}After this sell the remaining{' '}
-                {formatTokenCount(partialSell.remaining)} stay fully sellable
-                against the {formatGen(partialSell.reserveAfter)} GEN reserve
-                left.
-              </>
-            )}{' '}
-            Selling 100% at once is the only way to exit completely.
-          </p>
-          <button
-            className="btn btn-ghost btn-sm"
-            onClick={() => setSellAmount(partialSell.balance.toString())}
-            disabled={busy}
-          >
-            Sell all {formatTokenCount(partialSell.balance)} instead
-          </button>
-        </div>
-      )}
-      {side === 'sell' && !wallet && (
-        <p className="muted small">
-          Selling part of a position can strand the remainder — connect your
-          wallet and this panel will compute exactly how much of what is
-          left can still be sold.
-        </p>
-      )}
       {!wallet && <p className="warn">Connect your wallet to trade.</p>}
       <button
         className="btn btn-primary btn-lg"
@@ -539,28 +468,28 @@ function CurveInfo() {
       <h3>How the curve works</h3>
       <p>
         Price per token at supply S: <code>0.000001 + 0.000000000001 × S GEN</code>.
-        A buy of G GEN gets <code>G ÷ price(supply before)</code> tokens — every
-        token at the pre-trade price, so the price only moves for the <em>next</em> buyer.
-        A sell of T tokens refunds <code>T × price(supply − T)</code> — the price
-        after your burn, slightly less per token than the spot price.
+        The price is <em>integrated</em> over every trade: a buy of G GEN
+        mints the largest whole-token amount whose integral cost fits G,
+        and the leftover dust is refunded immediately. A sell of T tokens
+        refunds the integral over the supply range it burns.
       </p>
       <p>
-        <strong>No intra-trade slippage on buys:</strong> a buy of any size
-        executes entirely at the pre-trade price. There is no slippage
-        setting — writes carry exact amounts, and the higher price applies
-        to the next buyer, not to your tokens.
+        <strong>Buys move the price while they execute:</strong> a big buy
+        pays the rising price inside the trade — 0.1 GEN at supply 0 buys
+        95,445 tokens, not 100,000. There is no slippage setting — writes
+        carry exact amounts, and the higher price applies to your tokens
+        as well as to the next buyer.
       </p>
       <p>
-        <strong>Partial sells can strand tokens.</strong> Buys charge the
-        pre-trade price for all tokens, so the reserve always lags the
-        curve value of the outstanding supply — the first partial seller
-        takes more than their share. Selling 50,000 of 100,000 $GASLIT
-        refunded 0.0525 GEN (more than half the 0.1 GEN reserve), and the
-        remaining 50,000 could not be sold at all (tested on-chain — the
-        contract rejects a refund bigger than the reserve). Selling 100%
-        at once refunds exactly. This is a property of the contract&apos;s
-        curve, not a display bug — the panel above computes the maximum
-        still sellable before you confirm a partial sell.
+        <strong>Partial sells never strand tokens.</strong> The reserve is
+        always exactly the integral of the price from supply 0 to the
+        current supply, so any partial sell is fully payable and selling
+        100% returns the whole reserve. This fixed the v1 curve, where
+        the first partial seller took more than their share: selling
+        50,000 of 100,000 $GASLIT refunded 0.0525 GEN and left the other
+        50,000 unsellable (tested on-chain 2026-12-11). The v1 tokens
+        ($ALONE, $SARCASM, $GASLIT) stay on the old contract; this is
+        the v2 contract with the integrated curve.
       </p>
       <p>
         The <strong>reserve</strong> is all the GEN buyers paid in, minus all the GEN

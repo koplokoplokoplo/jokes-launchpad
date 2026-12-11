@@ -744,31 +744,44 @@ export function parseTokenCount(input: string): bigint | null {
 }
 
 /**
- * Buy quote — the CONTRACT's exact math, not an idealized curve:
- *   tokens = genWei // priceAt(supply_before)
- * Every token in one buy executes at the marginal price quoted at the
- * current supply (the contract does not integrate the curve), so the
- * quote is exact for the tokens received — but the marginal price moves
- * to priceAt(supply + tokens) right after, which the caller should show
- * as price impact.
+ * Buy quote — the CONTRACT's exact math (v2, integrated curve):
+ *   cost(n) = n*P0 + K*(n*S + n*(n-1)/2)   — the integral of the marginal
+ *   price over [S, S+n). The contract mints the largest n with
+ *   cost(n) <= genWei and refunds the dust (genWei - cost) immediately.
+ * A big buy now pays the rising price INSIDE the trade (intra-trade
+ * slippage exists), so 0.1 GEN at supply 0 buys 95,445 tokens, not
+ * 100,000. The marginal price moves to priceAt(supply + tokens) after.
  */
 export function quoteBuy(
   genWei: bigint,
   supply: bigint,
-): { tokens: bigint; priceBefore: bigint; priceAfter: bigint } {
+): {
+  tokens: bigint
+  cost: bigint
+  dust: bigint
+  priceBefore: bigint
+  priceAfter: bigint
+} {
   const priceBefore = priceAt(supply)
   if (genWei <= 0n || priceBefore <= 0n)
-    return { tokens: 0n, priceBefore, priceAfter: priceBefore }
-  const tokens = genWei / priceBefore
-  return { tokens, priceBefore, priceAfter: priceAt(supply + tokens) }
+    return { tokens: 0n, cost: 0n, dust: genWei, priceBefore, priceAfter: priceBefore }
+  const tokens = maxAffordable(supply, genWei)
+  const cost = costToBuy(supply, tokens)
+  return {
+    tokens,
+    cost,
+    dust: genWei - cost,
+    priceBefore,
+    priceAfter: priceAt(supply + tokens),
+  }
 }
 
 /**
- * Sell quote — the CONTRACT's exact math:
- *   refund = tokenAmount * priceAt(supply - tokenAmount)
- * The price is taken AFTER the burn (supply falls, so the price falls),
- * which is why a sell always pays slightly less per token than the
- * current spot price. Callers must check tokenAmount <= supply first.
+ * Sell quote — the CONTRACT's exact math (v2, integrated curve):
+ *   refund(n) = n*P0 + K*(n*(S-n) + n*(n-1)/2) — the integral of the
+ *   price over [S-n, S). The reserve always equals integral(0..S), so
+ *   every partial sell is fully payable and selling all returns the
+ *   whole reserve. Callers must check tokenAmount <= supply first.
  */
 export function quoteSell(
   tokenAmount: bigint,
@@ -778,57 +791,58 @@ export function quoteSell(
   if (tokenAmount <= 0n || tokenAmount > supply)
     return { refund: 0n, priceBefore, priceAfter: priceBefore }
   const priceAfter = priceAt(supply - tokenAmount)
-  return { refund: tokenAmount * priceAfter, priceBefore, priceAfter }
+  return { refund: refundForSell(supply, tokenAmount), priceBefore, priceAfter }
 }
 
-/** Integer square root (floor) for bigints — Newton's method. */
-export function bigintSqrt(n: bigint): bigint {
-  if (n < 0n) throw new Error('sqrt of a negative number')
-  if (n < 2n) return n
-  let x = n
-  let y = (x + 1n) / 2n
-  while (y < x) {
-    x = y
-    y = (x + n / x) / 2n
+/** Total GEN (wei) the curve is worth at this supply: integral(0..supply). */
+export function integralTo(supply: bigint): bigint {
+  return supply * CURVE_P0 + (CURVE_K * supply * (supply - 1n)) / 2n
+}
+
+/** Integral cost of minting n tokens starting at supply S. */
+export function costToBuy(supply: bigint, n: bigint): bigint {
+  return n * CURVE_P0 + CURVE_K * (n * supply + (n * (n - 1n)) / 2n)
+}
+
+/** Integral refund for burning n tokens from supply S (requires 0 < n <= S). */
+export function refundForSell(supply: bigint, n: bigint): bigint {
+  return n * CURVE_P0 + CURVE_K * (n * (supply - n) + (n * (n - 1n)) / 2n)
+}
+
+/** Largest n with costToBuy(supply, n) <= amount — binary search. */
+export function maxAffordable(supply: bigint, amount: bigint): bigint {
+  let lo = 0n
+  let hi = amount / CURVE_P0 + 1n
+  for (let i = 0; i < 80; i++) {
+    if (lo >= hi) break
+    const mid = (lo + hi + 1n) / 2n
+    if (costToBuy(supply, mid) <= amount) lo = mid
+    else hi = mid - 1n
   }
-  return x
+  return lo
 }
 
 /**
  * Largest sell amount T (0 <= T <= min(balance, supply)) whose refund
- * the reserve can actually pay: refund(T) = T * priceAt(supply - T).
+ * the reserve can actually pay.
  *
- * Writing A = priceAt(supply) (the current spot price), refund(T) =
- * A*T - K*T^2 — a concave quadratic. Solving A*T - K*T^2 = reserve
- * gives T = (A - sqrt(A^2 - 4*K*reserve)) / (2K) (the smaller root:
- * the most you can sell before the refund climbs past the reserve).
- * If the discriminant is <= 0 the refund never exceeds the reserve,
- * so the whole balance is sellable.
- *
- * Why this matters — the curve is insolvent for partial sells (verified
- * on-chain 2026-12-11, $GASLIT): buys charge price(supply_before) for
- * ALL tokens, so the reserve always lags the curve value of the
- * outstanding supply, and the first partial seller takes more than
- * their share. Selling 50,000 of 100,000 $GASLIT refunded 0.0525 GEN
- * (more than half the 0.1 GEN reserve); the remaining 50,000 would
- * refund 0.05 GEN against a 0.0475 GEN reserve, and the contract
- * rejects that sell. This is a CONTRACT design flaw, not a UI bug —
- * the UI can only compute and warn. Sell 100% at once refunds exactly
- * (the contract invariant holds when nobody has taken an early cut).
+ * On the v2 contract this is trivially the whole balance: the reserve
+ * always equals integral(0..supply) and a sell's refund is exactly the
+ * integral over the range it burns, so ANY partial sell is payable and
+ * selling all returns the whole reserve. The v1 curve was insolvent
+ * for partial sells (verified on-chain 2026-12-11, $GASLIT: selling
+ * 50,000 of 100,000 refunded 0.0525 GEN, more than half the 0.1 GEN
+ * reserve, and the remaining 50,000 could not be sold — the contract
+ * rejected it). v2 fixes that by construction; this function stays so
+ * callers keep one sellable-cap check, and it now just returns the cap.
  */
 export function maxSellable(
   supply: bigint,
-  reserve: bigint,
+  _reserve: bigint,
   balance: bigint,
 ): bigint {
   const cap = balance < supply ? balance : supply
-  if (cap <= 0n) return 0n
-  const A = priceAt(supply)
-  const disc = A * A - 4n * CURVE_K * reserve
-  if (disc <= 0n) return cap
-  const t = (A - bigintSqrt(disc)) / (2n * CURVE_K)
-  if (t < 0n) return 0n
-  return t > cap ? cap : t
+  return cap <= 0n ? 0n : cap
 }
 
 // ---------------------------------------------------------------------------

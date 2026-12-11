@@ -2,9 +2,10 @@ import { CONTRACT_ADDRESS, STUDIO_URL, explorerAddress } from '../lib/config'
 
 /**
  * Static FAQ — every answer is a verified fact from the contract source
- * (contracts/jokes_launchpad.py) or from Bang's on-chain test
- * (2026-12-11). No invented links: the only links are the repo, the
- * contract explorer, and the GenLayer docs/Studio that already exist.
+ * (contracts/jokes_launchpad_v2.py) or from on-chain tests
+ * (v1: Bang's test 2026-12-11; v2: 2026-12-11). No invented links: the
+ * only links are the repo, the contract explorer, and the GenLayer
+ * docs/Studio that already exist.
  */
 const ITEMS: { q: string; body: React.ReactNode }[] = [
   {
@@ -59,10 +60,12 @@ const ITEMS: { q: string; body: React.ReactNode }[] = [
       <>
         <p>
           Price per token at supply S:{' '}
-          <code>0.000001 + 0.000000000001 × S GEN</code>. A buy of G GEN
-          gets <code>G ÷ price(supply before)</code> tokens. A sell of T
-          tokens refunds <code>T × price(supply − T)</code> — the price
-          after your burn, slightly less per token than the spot price.
+          <code>0.000001 + 0.000000000001 × S GEN</code>. The price is{' '}
+          <em>integrated</em> over every trade: a buy mints the largest
+          whole-token amount whose integral cost fits the GEN sent (the
+          leftover dust is refunded immediately), and a sell refunds the
+          integral over the supply range it burns. The reserve always
+          equals the integral from supply 0 to the current supply.
         </p>
         <p>
           There is <strong>no fee</strong> and <strong>no graduation</strong>:
@@ -78,11 +81,12 @@ const ITEMS: { q: string; body: React.ReactNode }[] = [
     q: 'Does a buy move the price while it executes?',
     body: (
       <p>
-        No. A buy of <em>any size</em> executes entirely at the pre-trade
-        price — there is no intra-trade slippage. The higher price applies
-        to the <em>next</em> buyer, not to your tokens. The trade panel
-        shows the price before → after so you can see the move your buy
-        causes for everyone after you.
+        Yes. A buy pays the <em>rising price inside the trade</em> — the
+        cost is the integral of the price over the supply range the buy
+        covers, so 0.1 GEN at supply 0 buys 95,445 tokens, not 100,000.
+        The trade panel shows the price before → after so you can see the
+        move your buy causes, for your tokens as well as for everyone
+        after you.
       </p>
     ),
   },
@@ -91,21 +95,19 @@ const ITEMS: { q: string; body: React.ReactNode }[] = [
     body: (
       <>
         <p>
-          <strong>Not always — and this is the one thing to know before
-          you sell part of a position.</strong> Buys charge the
-          pre-trade price for all tokens, so the reserve always lags the
-          curve value of the outstanding supply. The first partial seller
-          takes more than their share: selling 50,000 of 100,000 $GASLIT
-          refunded 0.0525 GEN — more than half the 0.1 GEN reserve — and
-          the remaining 50,000 could not be sold at all, because their
-          formula refund (0.05 GEN) exceeded the 0.0475 GEN left in the
-          reserve. The contract rejected that sell (tested on-chain).
+          <strong>Yes — any partial sell is fully payable, and selling
+          100% returns the whole reserve.</strong> The reserve always
+          equals the integral of the price up to the current supply, so a
+          sell can never ask for more than the reserve holds.
         </p>
         <p>
-          Selling <strong>100% at once refunds exactly</strong>. If you
-          sell part, the trade panel shows how much of the remainder can
-          still be sold and how much would be stranded — sell the rest
-          only after a new buyer adds reserve.
+          This is the v2 fix. The v1 curve was insolvent for partial
+          sells: selling 50,000 of 100,000 $GASLIT refunded 0.0525 GEN —
+          more than half the 0.1 GEN reserve — and the remaining 50,000
+          could not be sold at all (tested on-chain 2026-12-11). The v1
+          tokens ($ALONE, $SARCASM, $GASLIT) stay on the old contract;
+          this site now points at the v2 contract with the integrated
+          curve, verified on-chain the same day.
         </p>
       </>
     ),
