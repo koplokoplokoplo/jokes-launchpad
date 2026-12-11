@@ -7,12 +7,10 @@ Frontend points at v2 (Vercel env `VITE_CONTRACT_ADDRESS` updated).
 Bang reversed his 19:15 WIB "UI warnings only" call at 19:17 WIB
 ("Buat v2 kontrak, curve diperbaiki") — this is the build he ordered.
 
-**Decision needed from Bang (still open):** sell the rescued 50,000
-$GASLIT on v1 via https://jokeslaunch.vercel.app/rescue-v1 (one Rabby
-signature) — the 0.003 GEN top-up buy is done, reserve is 0.0505 GEN.
-And: which jokes, if any, are worth re-submitting on v2 (joke ids
-restart at 0; re-running the judge costs ~55 s + ~0.1 GEN fee each
-and scores may differ)?
+**Decision needed from Bang (still open):** which jokes, if any, are
+worth re-submitting on v2 (joke ids restart at 0; re-running the judge
+costs ~55 s + ~0.1 GEN fee each and scores may differ)? The v1 $GASLIT
+rescue was cancelled by Bang at 21:50 WIB — the 50,000 can stay lost.
 
 ## Why this was on the table
 
@@ -129,8 +127,13 @@ appreciation. Integrating both sides is the clean fix.
 
 ## Separate: rescuing the stranded 50,000 $GASLIT on v1
 
-**Status: buy done 2026-12-11 ~21:21 WIB, sell waiting on Bang's signature.**
-Bang approved the rescue at 21:20 WIB ("Ya, rescue 50.000 $GASLIT di v1").
+**Status: CANCELLED by Bang 2026-12-11 21:50 WIB — "gak perlu itu dari
+wallet tsb, gpp ilang juga".** The 50,000 $GASLIT stays stranded in his
+Rabby; no sell. The burner top-up buy below is already spent (0.003 GEN);
+the burner holds 2,857 $GASLIT on v1, also effectively stranded — fine,
+testnet dust. The /rescue-v1 page stays live but unused.
+Bang approved the rescue at 21:20 WIB ("Ya, rescue 50.000 $GASLIT di v1"),
+then cancelled it at 21:50 WIB.
 
 - Burner buy executed on v1: 0.003 GEN, tx
   `0xb7da8fcb6db25eeff837bbedf287b690b69bd3e259a59102d15c9ba989e0b0ff`
@@ -154,7 +157,4 @@ Bang approved the rescue at 21:20 WIB ("Ya, rescue 50.000 $GASLIT di v1").
 
 ## What I need from Bang
 
-1. **Sell the 50,000 $GASLIT on /rescue-v1** (one signature from his
-   Rabby 0xEd10…772C) — the buy is done, the reserve is topped up,
-   the page is live.
-2. **Which jokes to re-submit on v2, if any** (or start fresh)?
+1. **Which jokes to re-submit on v2, if any** (or start fresh)?
