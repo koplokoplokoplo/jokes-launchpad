@@ -512,7 +512,10 @@ function CurveChart({
           const rightSide = cx <= pad.l + innerW / 2
           const lx = rightSide ? cx + 10 : cx - 10
           const anchor = rightSide ? 'start' : 'end'
-          const ly = Math.max(cy - 24, pad.t + 12)
+          // 40 px above the dot, not 24: at supply 0 the dot sits on
+          // the bottom axis and the second line otherwise touches the
+          // "0.000001 GEN" y-axis tick label underneath it.
+          const ly = Math.max(cy - 40, pad.t + 12)
           return (
             <text x={lx} y={ly} fill="var(--text)" fontSize="12" fontWeight="700" textAnchor={anchor}>
               <tspan x={lx} dy="0">You are here</tspan>
