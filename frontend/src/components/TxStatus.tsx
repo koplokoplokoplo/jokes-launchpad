@@ -27,11 +27,14 @@ export default function TxStatus({
   progress,
   error,
   errorDetail,
+  detail,
   onDismiss,
 }: {
   progress: TxProgress | null
   error: string
   errorDetail: string
+  /** Result line shown once confirmed, e.g. "Bought 9,950 $GASLIT for 0.01 GEN". */
+  detail?: string
   onDismiss: () => void
 }) {
   const [showDetail, setShowDetail] = useState(false)
@@ -71,6 +74,7 @@ export default function TxStatus({
             )}
           </div>
           <p className="tx-note">{progress.note}</p>
+          {detail && done && <p className="tx-result">{detail}</p>}
           <p className="tx-hash">
             Tx:{' '}
             <a href={explorerTx(progress.hash)} target="_blank" rel="noreferrer">

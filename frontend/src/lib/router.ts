@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 /**
  * Minimal client-side routing for the detail pages (no router dep).
@@ -39,7 +39,11 @@ export function useRoute(): Route {
       window.removeEventListener('hashchange', onChange)
     }
   }, [])
-  return parseRoute(path)
+  // Memoized: parseRoute returns a fresh object every call, and a new
+  // object identity re-ran the hash-scroll effect in App on EVERY
+  // re-render — picking a token in the trade panel yanked the page
+  // back to #submit. The route only changes when the path changes.
+  return useMemo(() => parseRoute(path), [path])
 }
 
 export function navigate(path: string): void {

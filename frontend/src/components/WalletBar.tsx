@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { Address } from 'viem'
 import { isAddress } from 'viem'
 import {
   accountFromPrivateKey,
   fetchGenBalance,
   formatGen,
+  formatGenShort,
   type WriteAccount,
 } from '../lib/genlayer'
 import { STUDIO_URL, explorerAddress } from '../lib/config'
@@ -155,8 +157,21 @@ export default function WalletBar({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // Escape closes the wallet picker modal.
+  useEffect(() => {
+    if (!showPicker) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowPicker(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [showPicker])
+
   const openPicker = async () => {
     setError('')
+    // The picker and the local-key panel are two ways to connect — never
+    // both at once.
+    setShowLocalKey(false)
     // Discovery gets its own flag: while it runs, the other buttons
     // (notably "Add Studionet to wallet") stay usable. And the picker
     // only opens when a wallet was actually found — with no wallet the
@@ -270,8 +285,11 @@ export default function WalletBar({
           <span className="wallet-dot" />
           {wallet.label} · {wallet.address.slice(0, 6)}…{wallet.address.slice(-4)}
         </span>
-        <span className="wallet-balance" title="GEN balance on Studionet">
-          {gen === null ? '…' : `${formatGen(gen)} GEN`}
+        <span
+          className="wallet-balance"
+          title={gen === null ? 'GEN balance on Studionet' : `${formatGen(gen)} GEN on Studionet`}
+        >
+          {gen === null ? '…' : `${formatGenShort(gen)} GEN`}
         </span>
         <a
           className="wallet-link"
@@ -301,23 +319,48 @@ export default function WalletBar({
       </button>
       <button
         className="btn btn-ghost btn-sm"
-        onClick={() => setShowLocalKey(!showLocalKey)}
+        onClick={() => {
+          setShowPicker(false)
+          setShowLocalKey(!showLocalKey)
+        }}
       >
         {showLocalKey ? 'Hide local-key connect' : 'Or connect with a testnet key'}
       </button>
-      {showPicker && (
-        <div className="wallet-picker" role="dialog" aria-label="Choose a wallet">
-          {discovered.map((w) => (
-            <button key={w.uuid} className="wallet-pick" onClick={() => void pick(w)} disabled={busy}>
-              {w.icon && <img src={w.icon} alt="" width={20} height={20} />}
-              {w.name}
-            </button>
-          ))}
-          <button className="btn btn-ghost btn-sm" onClick={() => setShowPicker(false)}>
-            Cancel
-          </button>
-        </div>
-      )}
+      {showPicker &&
+        createPortal(
+          <div className="modal-backdrop" onClick={() => setShowPicker(false)}>
+            <div
+              className="modal"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Choose a wallet"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <h3 className="modal-title">Choose a wallet</h3>
+              <p className="muted small">
+                Pick a browser wallet to connect on Studionet.
+              </p>
+              {discovered.map((w) => (
+                <button
+                  key={w.uuid}
+                  className="wallet-pick"
+                  onClick={() => void pick(w)}
+                  disabled={busy}
+                >
+                  {w.icon && <img src={w.icon} alt="" width={20} height={20} />}
+                  {w.name}
+                </button>
+              ))}
+              <button
+                className="btn btn-ghost btn-sm"
+                onClick={() => setShowPicker(false)}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>,
+          document.body,
+        )}
       {showLocalKey && (
         <div className="localkey-box">
           <p className="warn">

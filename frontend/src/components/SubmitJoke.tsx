@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   fetchJokes,
   failedRules,
@@ -9,7 +9,7 @@ import {
   type Joke,
   type TxProgress,
 } from '../lib/genlayer'
-import { CONTRACT_CONFIGURED } from '../lib/config'
+import { CONTRACT_CONFIGURED, explorerTx } from '../lib/config'
 import { navigate } from '../lib/router'
 import type { WalletState } from './WalletBar'
 import TxStatus from './TxStatus'
@@ -98,6 +98,25 @@ export default function SubmitJoke({
   const [launching, setLaunching] = useState(false)
   const [launchProgress, setLaunchProgress] = useState<TxProgress | null>(null)
   const [launchError, setLaunchError] = useState('')
+  const jokeRef = useRef<HTMLTextAreaElement>(null)
+
+  // One dismiss for the whole result: the tx status and the verdict
+  // are a single card now (see below), so one × closes all of it.
+  const dismissResult = () => {
+    setProgress(null)
+    setError('')
+    setErrorDetail('')
+    setResult(null)
+    setLastHash('')
+    setLaunchProgress(null)
+    setLaunchError('')
+  }
+
+  const tryAnother = () => {
+    dismissResult()
+    document.getElementById('submit')?.scrollIntoView()
+    jokeRef.current?.focus()
+  }
 
   // Symbols already taken on-chain (case-insensitive).
   useEffect(() => {
@@ -307,6 +326,7 @@ export default function SubmitJoke({
       <label className="field">
         <span>Your joke</span>
         <textarea
+          ref={jokeRef}
           value={jokeText}
           onChange={(e) => setJokeText(e.target.value)}
           onBlur={() => setTouched((t) => ({ ...t, joke: true }))}
@@ -364,7 +384,10 @@ export default function SubmitJoke({
       <button
         className="btn btn-primary btn-lg"
         onClick={() => void submit()}
-        disabled={!wallet || busy || !CONTRACT_CONFIGURED}
+        // !valid included: without it the button stayed bright teal on
+        // an empty form (enabled, validating only on click) — it must
+        // read as disabled until the form is actually submittable.
+        disabled={!wallet || busy || !CONTRACT_CONFIGURED || !valid}
         title={blocker}
         aria-describedby={blocker ? 'submit-blocker' : undefined}
       >
@@ -375,16 +398,23 @@ export default function SubmitJoke({
           {blocker}.
         </p>
       )}
-      <TxStatus
-        progress={progress}
-        error={error}
-        errorDetail={errorDetail}
-        onDismiss={() => {
-          setProgress(null)
-          setError('')
-          setErrorDetail('')
-        }}
-      />
+      {/* One result, one card. While the submit is in flight the
+          TxStatus shows the lifecycle; once the verdict is known the
+          verdict card carries the tx status too — the old code showed
+          both stacked, and × closed only the tx card while the verdict
+          card stayed with no dismiss and no next step. */}
+      {!result && (
+        <TxStatus
+          progress={progress}
+          error={error}
+          errorDetail={errorDetail}
+          onDismiss={() => {
+            setProgress(null)
+            setError('')
+            setErrorDetail('')
+          }}
+        />
+      )}
       {result && (
         <div className="verdict-card" aria-live="polite">
           <div className="verdict-head">
@@ -392,7 +422,23 @@ export default function SubmitJoke({
               {result.name} <span className="symbol">${result.symbol}</span>
             </h3>
             <VerdictBadge verdict={result.verdict} />
+            <button
+              className="tx-dismiss"
+              onClick={dismissResult}
+              aria-label="Dismiss result"
+              type="button"
+            >
+              ×
+            </button>
           </div>
+          {lastHash && (
+            <p className="muted small">
+              Transaction confirmed ·{' '}
+              <a href={explorerTx(lastHash)} target="_blank" rel="noreferrer">
+                {lastHash.slice(0, 10)}…{lastHash.slice(-8)}
+              </a>
+            </p>
+          )}
           <div className="dials">
             <ScoreDial label="Funniness" value={result.funniness} />
             <ScoreDial label="Originality" value={result.originality} />
@@ -460,9 +506,11 @@ export default function SubmitJoke({
               </button>
             </p>
           )}
-          {lastHash && (
-            <p className="muted small">Submission tx: {lastHash.slice(0, 12)}…</p>
-          )}
+          <div className="verdict-actions">
+            <button className="btn btn-ghost btn-sm" onClick={tryAnother} type="button">
+              Try another joke
+            </button>
+          </div>
         </div>
       )}
     </section>

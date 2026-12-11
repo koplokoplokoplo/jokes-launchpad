@@ -6,6 +6,7 @@ import {
   fetchJokes,
   fetchToken,
   formatGen,
+  formatGenShort,
   formatTokenCount,
   humanizeError,
   parseGen,
@@ -72,6 +73,9 @@ export default function TradePanel({
   const [progress, setProgress] = useState<TxProgress | null>(null)
   const [error, setError] = useState('')
   const [errorDetail, setErrorDetail] = useState('')
+  // Exact trade result, e.g. "Bought 9,950 $GASLIT for 0.01 GEN" —
+  // shown in the confirmation card once the tx lands.
+  const [tradeDetail, setTradeDetail] = useState('')
   const restoredRef = useRef(false)
 
   // Load the token's live curve data. When the selected token changes,
@@ -263,29 +267,42 @@ export default function TradePanel({
     setError('')
     setErrorDetail('')
     setProgress(null)
+    setTradeDetail('')
+    // Balances before the trade: the exact amount received is the
+    // balance delta after finalization, not the pre-trade quote.
+    const beforeBalance = myBalance
+    const beforeGen = genBalance
+    // Quote-based result first; refined to the exact delta below.
+    let detail = ''
+    let spentGen = 0n
+    let soldTokens = 0n
     try {
       if (side === 'buy') {
         const genWei = parseGen(buyAmount)
+        spentGen = genWei
         const q = quoteBuy(genWei, supply)
+        detail = `Bought ${formatTokenCount(q.tokens)} $${joke.symbol} for ${formatGen(genWei)} GEN`
         const { hash } = await buyTokens(wallet, joke.id, genWei, setProgress)
         recordMyTx({
           jokeId: joke.id,
           kind: 'buy',
           hash,
           at: Date.now(),
-          detail: `Bought ${formatTokenCount(q.tokens)} $${joke.symbol} for ${formatGen(genWei)} GEN`,
+          detail,
         })
       } else {
         // Tokens are plain integer counts — never 18-decimal scaled.
         const tokens = parseTokenCount(sellAmount) ?? 0n
+        soldTokens = tokens
         const q = quoteSell(tokens, supply)
+        detail = `Sold ${formatTokenCount(tokens)} $${joke.symbol} for ${formatGen(q.refund)} GEN`
         const { hash } = await sellTokens(wallet, joke.id, tokens, setProgress)
         recordMyTx({
           jokeId: joke.id,
           kind: 'sell',
           hash,
           at: Date.now(),
-          detail: `Sold ${formatTokenCount(tokens)} $${joke.symbol} for ${formatGen(q.refund)} GEN`,
+          detail,
         })
       }
       const [b, g, t] = await Promise.all([
@@ -296,6 +313,12 @@ export default function TradePanel({
       setMyBalance(b)
       setGenBalance(g)
       setToken(t)
+      if (side === 'buy' && beforeBalance !== null && b > beforeBalance) {
+        detail = `Bought ${formatTokenCount(b - beforeBalance)} $${joke.symbol} for ${formatGen(spentGen)} GEN`
+      } else if (side === 'sell' && beforeGen !== null && g > beforeGen) {
+        detail = `Sold ${formatTokenCount(soldTokens)} $${joke.symbol} for ${formatGen(g - beforeGen)} GEN`
+      }
+      setTradeDetail(detail)
       window.dispatchEvent(new Event('jokes:refresh-balances'))
       onTraded()
     } catch (e) {
@@ -358,7 +381,7 @@ export default function TradePanel({
           <span>
             Reserve: <strong>{`${formatGen(reserve)} GEN`}</strong>
           </span>
-          <span>
+          <span className="trade-balance">
             Your balance:{' '}
             <strong>
               {myBalance === null
@@ -367,9 +390,22 @@ export default function TradePanel({
                   : 'connect wallet'
                 : `${formatTokenCount(myBalance)} $${joke.symbol}`}
             </strong>
+            {myBalance !== null && myBalance > 0n && (
+              <span className="muted small">
+                {' '}
+                · worth {formatGen(quoteSell(myBalance, supply).refund)} GEN if
+                sold all
+                {supply > 0n
+                  ? ` (${(Number((myBalance * 10_000n) / supply) / 100).toFixed(2)}% of supply)`
+                  : ''}
+              </span>
+            )}
           </span>
           <span>
-            Your GEN: <strong>{genBalance === null ? '—' : `${formatGen(genBalance)} GEN`}</strong>
+            Your GEN:{' '}
+            <strong title={genBalance === null ? undefined : `${formatGen(genBalance)} GEN`}>
+              {genBalance === null ? '—' : `${formatGenShort(genBalance)} GEN`}
+            </strong>
           </span>
         </div>
       )}
@@ -473,10 +509,12 @@ export default function TradePanel({
         progress={progress}
         error={error}
         errorDetail={errorDetail}
+        detail={tradeDetail}
         onDismiss={() => {
           setProgress(null)
           setError('')
           setErrorDetail('')
+          setTradeDetail('')
         }}
       />
       <CurveInfo />

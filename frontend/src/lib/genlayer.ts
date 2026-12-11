@@ -796,6 +796,29 @@ export function formatTokenCount(amount: bigint): string {
   return amount.toLocaleString('en-US')
 }
 
+/**
+ * Short GEN balance for the wallet bar / trade panel: 6 decimals max,
+ * trailing zeros trimmed (99.939656 GEN, not 99.939656271724 GEN —
+ * the full 12 decimals made a wallet balance look like a raw number).
+ * The exact value stays in the `title` tooltip. Prices and quotes
+ * keep the exact formatGen — never use this for them.
+ */
+export function formatGenShort(wei: bigint): string {
+  const neg = wei < 0n
+  const abs = neg ? -wei : wei
+  const intPart = abs / 10n ** 18n
+  const fracPart = abs % 10n ** 18n
+  const intStr = intPart.toLocaleString('en-US')
+  if (fracPart === 0n) return `${neg ? '-' : ''}${intStr}`
+  const fracStr = fracPart
+    .toString()
+    .padStart(18, '0')
+    .slice(0, 6)
+    .replace(/0+$/, '')
+  if (fracStr === '') return `${neg ? '-' : ''}${intStr}`
+  return `${neg ? '-' : ''}${intStr}.${fracStr}`
+}
+
 /** Parse a GEN amount ("0.1" -> 10^17 wei). Throws on unparseable input. */
 export function parseGen(input: string): bigint {
   return parseUnits(input.trim() === '' ? '0' : input.trim(), GEN_DECIMALS)

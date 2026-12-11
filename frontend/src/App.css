@@ -128,6 +128,11 @@
 .btn:hover:not(:disabled) {
   border-color: #45454f;
   background: var(--surface-3);
+  /* Pin the text color: the global a:hover rule would otherwise
+     recolor an <a class="btn"> to aqua-bright on hover — on the teal
+     primary button that made the label invisible (same color as the
+     hover background). */
+  color: var(--text);
 }
 
 .btn:active:not(:disabled) {
@@ -157,6 +162,9 @@
 .btn-primary:hover:not(:disabled) {
   background: var(--aqua-bright);
   border-color: transparent;
+  /* Same as .btn:hover above: keep the dark ink on hover, or the
+     label vanishes into the bright background. */
+  color: var(--aqua-ink);
 }
 
 .btn-ghost {
@@ -580,19 +588,53 @@ select:disabled {
   font-size: 0.88rem;
 }
 
-.wallet-picker {
-  position: absolute;
-  top: calc(100% + 10px);
-  right: 0;
-  background: var(--surface-2);
+/* ---------- Modals (wallet picker, token selector) ---------- */
+/* Rendered in a portal to document.body, so the sticky topbar's
+   backdrop-filter cannot trap them into a 60px strip. On mobile the
+   modal docks to the bottom as a sheet. */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.6);
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.modal {
+  background: var(--surface);
   border: 1px solid var(--border-strong);
   border-radius: 16px;
-  padding: 10px;
+  padding: 20px;
+  width: min(380px, 100%);
+  max-height: 85vh;
+  overflow: auto;
   display: grid;
-  gap: 6px;
-  z-index: 40;
-  min-width: 240px;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+  gap: 10px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+}
+
+.modal-title {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.modal .muted.small {
+  margin: 0;
+}
+
+@media (max-width: 640px) {
+  .modal-backdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .modal {
+    width: 100%;
+    border-radius: 20px 20px 0 0;
+  }
 }
 
 .wallet-pick {
@@ -846,6 +888,13 @@ select:disabled {
   letter-spacing: -0.01em;
 }
 
+.verdict-actions {
+  margin-top: 14px;
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
 .dials {
   display: flex;
   gap: 24px;
@@ -916,6 +965,12 @@ select:disabled {
 
 .trade-stats strong {
   color: var(--text);
+}
+
+/* The balance the user actually holds gets its own line so it is
+   impossible to miss after a trade. */
+.trade-balance {
+  flex-basis: 100%;
 }
 
 .side-toggle {
@@ -1138,6 +1193,15 @@ select:disabled {
   font-size: 0.92rem;
 }
 
+/* Exact trade result once confirmed, e.g. "Bought 9,950 $GASLIT for
+   0.01 GEN" — the number the user actually wanted to see. */
+.tx-result {
+  color: var(--text);
+  font-weight: 700;
+  margin: 8px 0;
+  font-size: 0.95rem;
+}
+
 .tx-hash {
   margin: 4px 0;
   font-size: 0.9rem;
@@ -1287,6 +1351,56 @@ select:disabled {
   margin-top: 12px;
 }
 
+/* ---------- Portfolio ---------- */
+
+.portfolio-list {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+
+.portfolio-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  font: inherit;
+  color: var(--text);
+  background: var(--inset);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.portfolio-row:hover {
+  border-color: var(--aqua);
+}
+
+.portfolio-token {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  min-width: 0;
+}
+
+.portfolio-token strong {
+  color: var(--link);
+  white-space: nowrap;
+}
+
+.portfolio-stats {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  font-size: 0.92rem;
+}
+
 /* ---------- Partial-sell warning ---------- */
 
 .partial-warn {
@@ -1316,19 +1430,41 @@ select:disabled {
   min-width: 0;
 }
 
+/* Trigger button: reads as a picker, not a search field. */
+.combobox-trigger {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  font: inherit;
+  color: var(--text);
+  background: var(--inset);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  padding: 12px 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.combobox-trigger:hover:not(:disabled) {
+  border-color: var(--aqua);
+}
+
+.combobox-trigger:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* The list now lives inside the modal — a static, scrollable list,
+   no longer an absolute dropdown overlapping the price/balance. */
 .combobox-list {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
-  right: 0;
-  z-index: 40;
   margin: 0;
   padding: 6px;
   list-style: none;
-  background: var(--surface-2);
-  border: 1px solid var(--border-strong);
+  background: var(--inset);
+  border: 1px solid var(--border);
   border-radius: 14px;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
   /* ~8 rows visible, then its own scroll — never the whole list. */
   max-height: 352px;
   overflow-y: auto;

@@ -6,6 +6,7 @@ import JokeDetail from './components/JokeDetail'
 import RescueV1 from './components/RescueV1'
 import Faq from './components/Faq'
 import TradePanel from './components/TradePanel'
+import Portfolio from './components/Portfolio'
 import type { Joke } from './lib/genlayer'
 import { CHAIN_ID, CONTRACT_ADDRESS, CONTRACT_CONFIGURED, STUDIO_URL, explorerAddress } from './lib/config'
 import { navigate, useRoute } from './lib/router'
@@ -163,6 +164,8 @@ export default function App() {
     scroll()
     window.addEventListener('hashchange', scroll)
     return () => window.removeEventListener('hashchange', scroll)
+    // The route object is memoized (see lib/router.ts), so this runs
+    // only on a real path change — not on every re-render.
   }, [route])
 
   // Selecting a token on a detail page moves to THAT token's detail
@@ -433,6 +436,7 @@ export default function App() {
         />
         <SubmitJoke wallet={wallet} onSubmitted={() => bump()} />
         <TradePanel wallet={wallet} joke={selected} onTraded={bump} onSelectJoke={handleSelectJoke} />
+        <Portfolio wallet={wallet} refreshKey={refreshKey} onSelectJoke={handleSelectJoke} />
         <Faq />
       </main>
 
