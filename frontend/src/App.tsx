@@ -106,7 +106,7 @@ function goTo(to: string) {
 function TopNav({ route }: { route: Route }) {
   const items: { to: string; name: Route['name']; label: string }[] = [
     { to: '/', name: 'home', label: 'Board' },
-    { to: '/submit', name: 'submit', label: 'Submit a joke' },
+    { to: '/submit', name: 'submit', label: 'Submit' },
     { to: '/trade', name: 'trade', label: 'Trade' },
     { to: '/portfolio', name: 'portfolio', label: 'Portfolio' },
     { to: '/faq', name: 'faq', label: 'FAQ' },
@@ -197,11 +197,10 @@ export default function App() {
   if (route.name === 'rescue-v1') {
     return (
       <div className="app">
-        <header className={wallet ? "topbar topbar--connected" : "topbar"}>
+        <header className="topbar">
           <div className="brand">
             <span className="brand-mark">😂</span>
             <span className="brand-name">Jokes Launchpad</span>
-            <span className="chain-badge">Studionet · {CHAIN_ID}</span>
           </div>
           <TopNav route={route} />
           <ThemeToggle />
@@ -241,11 +240,10 @@ export default function App() {
   if (route.name === 'joke') {
     return (
       <div className="app">
-        <header className={wallet ? "topbar topbar--connected" : "topbar"}>
+        <header className="topbar">
           <div className="brand">
             <span className="brand-mark">😂</span>
             <span className="brand-name">Jokes Launchpad</span>
-            <span className="chain-badge">Studionet · {CHAIN_ID}</span>
           </div>
           <TopNav route={route} />
           <ThemeToggle />
@@ -290,11 +288,10 @@ export default function App() {
 
   return (
     <div className="app">
-      <header className={wallet ? "topbar topbar--connected" : "topbar"}>
+      <header className="topbar">
         <div className="brand">
           <span className="brand-mark">😂</span>
           <span className="brand-name">Jokes Launchpad</span>
-          <span className="chain-badge">Studionet · {CHAIN_ID}</span>
         </div>
         <TopNav route={route} />
         <ThemeToggle />
