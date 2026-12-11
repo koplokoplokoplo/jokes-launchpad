@@ -318,9 +318,6 @@ export default function WalletBar({
         <button className="wallet-mini" onClick={addNetwork} disabled={busy}>
           Add Studionet to wallet
         </button>
-        <span className="wallet-mini-sep" aria-hidden="true">
-          ·
-        </span>
         <button
           className="wallet-mini"
           onClick={() => {
