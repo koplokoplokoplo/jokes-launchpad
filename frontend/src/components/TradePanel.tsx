@@ -77,6 +77,11 @@ export default function TradePanel({
   // shown in the confirmation card once the tx lands.
   const [tradeDetail, setTradeDetail] = useState('')
   const restoredRef = useRef(false)
+  // Launched-token list for the picker when nothing is selected yet:
+  // loading / error state so /trade never looks silently empty.
+  const [listLoading, setListLoading] = useState(false)
+  const [listError, setListError] = useState('')
+  const [listReload, setListReload] = useState(0)
 
   // Load the token's live curve data. When the selected token changes,
   // the OLD token's numbers are cleared immediately and both amounts
@@ -152,15 +157,22 @@ export default function TradePanel({
   useEffect(() => {
     if (joke) return
     let cancelled = false
+    setListLoading(true)
+    setListError('')
     void fetchJokes()
       .then((js) => {
         if (!cancelled) setLaunched(js.filter((j) => j.launched))
       })
-      .catch(() => undefined)
+      .catch(() => {
+        if (!cancelled) setListError('Could not load the launched tokens.')
+      })
+      .finally(() => {
+        if (!cancelled) setListLoading(false)
+      })
     return () => {
       cancelled = true
     }
-  }, [joke])
+  }, [joke, listReload])
 
   if (!joke) {
     return (
@@ -170,6 +182,15 @@ export default function TradePanel({
           Pick a launched token and trade it here. Buy with GEN, sell back
           to GEN — the price moves along the bonding curve with every trade.
         </p>
+        {listLoading && <p className="muted">Loading launched tokens…</p>}
+        {listError && (
+          <p className="field-error">
+            {listError}{' '}
+            <button className="btn btn-ghost btn-sm" onClick={() => setListReload((n) => n + 1)}>
+              Retry
+            </button>
+          </p>
+        )}
         {launched.length > 0 && (
           <label className="field">
             <span>Token</span>
