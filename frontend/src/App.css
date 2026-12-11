@@ -1591,9 +1591,9 @@ select:disabled {
 
 .combobox-row {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
   padding: 10px 12px;
   border-radius: 10px;
   cursor: pointer;
@@ -1625,10 +1625,16 @@ select:disabled {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  min-width: 0;
+}
+
+.combobox-token strong {
+  white-space: nowrap;
 }
 
 .combobox-stats {
   display: flex;
+  justify-content: space-between;
   gap: 12px;
   align-items: baseline;
   white-space: nowrap;
