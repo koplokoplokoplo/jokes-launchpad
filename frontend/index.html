@@ -5,6 +5,23 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#0a0a0b" />
+    <script>
+      // Theme before first paint (no dark flash for light-mode users):
+      // stored choice wins, else the OS preference, else dark.
+      try {
+        var _t = localStorage.getItem('jokes-launchpad:theme')
+        if (_t !== 'light' && _t !== 'dark') {
+          _t = window.matchMedia('(prefers-color-scheme: light)').matches
+            ? 'light'
+            : 'dark'
+        }
+        document.documentElement.dataset.theme = _t
+        var _m = document.querySelector('meta[name="theme-color"]')
+        if (_m) _m.content = _t === 'light' ? '#f7f7f4' : '#0a0a0b'
+      } catch (e) {
+        /* defaults to dark via CSS */
+      }
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link

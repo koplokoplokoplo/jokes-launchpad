@@ -20,6 +20,12 @@
   --aqua-tint: rgba(0, 217, 192, 0.12);
   --aqua-ink: #052e28;
 
+  /* Text-on-background aqua. On dark it is the bright aqua; on light
+     it must be a deeper teal or small text becomes unreadable. Buttons
+     keep --aqua/--aqua-ink (bright bg + dark text works on both). */
+  --link: #00d9c0;
+  --link-hover: #2ee6cf;
+
   /* Legacy aliases — kept so existing component styles keep working. */
   --lime: #00d9c0;
   --lime-dim: #00b39c;
@@ -28,6 +34,48 @@
   --red: #f87171;
   --amber: #fbbf24;
   --ring-track: #26262c;
+
+  /* Inset backgrounds (inputs, code, quote box, chart) + placeholders. */
+  --inset: #0f0f12;
+  --placeholder: #63636d;
+  --topbar-bg: rgba(10, 10, 11, 0.86);
+}
+
+/* Light theme: same layout, paper canvas. Applied via
+   document.documentElement.dataset.theme (see the pre-paint script in
+   index.html and the topbar toggle). */
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  --bg: #f7f7f4;
+  --surface: #ffffff;
+  --surface-2: #f1f1ee;
+  --surface-3: #e7e7e1;
+  --text: #18181b;
+  --muted: #5b5b64;
+  --border: #e2e2dc;
+  --border-strong: #c8c8bf;
+
+  --aqua: #00d9c0;
+  --aqua-bright: #2ee6cf;
+  --aqua-deep: #00a88f;
+  --aqua-tint: rgba(0, 168, 143, 0.12);
+  --aqua-ink: #052e28;
+
+  --link: #00796b;
+  --link-hover: #00856f;
+
+  --lime: #00a88f;
+  --lime-dim: #00856f;
+  --purple: #00a88f;
+  --purple-2: #00c4ab;
+  --red: #dc2626;
+  --amber: #b45309;
+  --ring-track: #e3e3dc;
+
+  --inset: #f0f0eb;
+  --placeholder: #9a9a92;
+  --topbar-bg: rgba(247, 247, 244, 0.86);
 }
 
 * {
@@ -61,12 +109,12 @@ body {
 }
 
 a {
-  color: var(--aqua);
+  color: var(--link);
   text-decoration: none;
 }
 
 a:hover {
-  color: var(--aqua-bright);
+  color: var(--link-hover);
 }
 
 button {
@@ -86,7 +134,7 @@ input,
 textarea {
   font: inherit;
   color: var(--text);
-  background: #0f0f12;
+  background: var(--inset);
   border: 1px solid var(--border-strong);
   border-radius: 12px;
   padding: 12px 14px;
@@ -98,12 +146,12 @@ textarea {
 
 input::placeholder,
 textarea::placeholder {
-  color: #63636d;
+  color: var(--placeholder);
 }
 
 input:hover,
 textarea:hover {
-  border-color: #3d3d46;
+  border-color: var(--border-strong);
 }
 
 input:focus,

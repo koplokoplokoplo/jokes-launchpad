@@ -18,7 +18,7 @@
   gap: 20px;
   flex-wrap: wrap;
   padding: 14px 0;
-  background: rgba(10, 10, 11, 0.86);
+  background: var(--topbar-bg);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   border-bottom: 1px solid var(--border);
@@ -191,7 +191,7 @@
 }
 
 .hero-eyebrow {
-  color: var(--aqua);
+  color: var(--link);
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.12em;
@@ -208,7 +208,7 @@
 }
 
 .hero-grad {
-  color: var(--aqua);
+  color: var(--link);
 }
 
 .hero-sub {
@@ -245,7 +245,7 @@
 }
 
 .hero-steps strong {
-  color: var(--aqua);
+  color: var(--link);
   font-weight: 700;
   margin-right: 6px;
 }
@@ -258,7 +258,7 @@
 }
 
 .hero-feat-eyebrow {
-  color: var(--aqua);
+  color: var(--link);
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.12em;
@@ -280,7 +280,7 @@
 }
 
 .judge-row strong {
-  color: var(--aqua);
+  color: var(--link);
   font-weight: 700;
   white-space: nowrap;
 }
@@ -400,7 +400,7 @@
 select {
   font: inherit;
   color: var(--text);
-  background: #0f0f12;
+  background: var(--inset);
   border: 1px solid var(--border-strong);
   border-radius: 12px;
   padding: 12px 14px;
@@ -532,7 +532,7 @@ select:disabled {
 }
 
 .warn a {
-  color: var(--aqua);
+  color: var(--link);
 }
 
 /* ---------- Wallet bar ---------- */
@@ -571,7 +571,7 @@ select:disabled {
 }
 
 .wallet-balance {
-  color: var(--aqua);
+  color: var(--link);
   font-weight: 700;
   font-size: 0.92rem;
 }
@@ -725,17 +725,17 @@ select:disabled {
 
 .badge--approved {
   background: rgba(0, 217, 192, 0.14);
-  color: var(--aqua-bright);
+  color: var(--link);
 }
 
 .badge--rejected {
   background: rgba(248, 113, 113, 0.12);
-  color: #fca5a5;
+  color: var(--red);
 }
 
 .badge--pending {
   background: rgba(251, 191, 36, 0.12);
-  color: #fcd34d;
+  color: var(--amber);
 }
 
 .badge--launched {
@@ -764,7 +764,7 @@ select:disabled {
 }
 
 .symbol {
-  color: var(--aqua);
+  color: var(--link);
   font-weight: 700;
 }
 
@@ -924,7 +924,7 @@ select:disabled {
   border-radius: 999px;
   padding: 4px;
   margin: 16px 0 4px;
-  background: #0f0f12;
+  background: var(--inset);
 }
 
 .side-toggle-btn {
@@ -980,7 +980,7 @@ select:disabled {
 }
 
 .quote-box {
-  background: #0f0f12;
+  background: var(--inset);
   border: 1px solid var(--border);
   border-radius: 14px;
   padding: 16px 18px;
@@ -997,7 +997,7 @@ select:disabled {
 .quote-box strong {
   font-size: 1.55rem;
   letter-spacing: -0.02em;
-  color: var(--aqua);
+  color: var(--link);
   font-weight: 800;
   line-height: 1.2;
 }
@@ -1031,12 +1031,12 @@ select:disabled {
 }
 
 .curve-info code {
-  background: #0f0f12;
+  background: var(--inset);
   border: 1px solid var(--border);
   border-radius: 6px;
   padding: 1px 6px;
   font-size: 0.86em;
-  color: var(--aqua-bright);
+  color: var(--link);
 }
 
 .curve-info strong {
@@ -1156,7 +1156,7 @@ select:disabled {
   color: var(--muted);
   max-height: 200px;
   overflow: auto;
-  background: #0f0f12;
+  background: var(--inset);
   border: 1px solid var(--border);
   border-radius: 10px;
   padding: 12px;
@@ -1228,7 +1228,7 @@ select:disabled {
 }
 
 .details-link {
-  color: var(--aqua);
+  color: var(--link);
   font-weight: 700;
   font-size: 0.88rem;
   margin-left: auto;
@@ -1236,7 +1236,7 @@ select:disabled {
 }
 
 .details-link:hover {
-  color: var(--aqua-bright);
+  color: var(--link-hover);
   text-decoration: underline;
 }
 
@@ -1361,7 +1361,7 @@ select:disabled {
 }
 
 .combobox-token strong {
-  color: var(--aqua);
+  color: var(--link);
   white-space: nowrap;
 }
 
@@ -1472,7 +1472,7 @@ select:disabled {
   width: 100%;
   height: auto;
   display: block;
-  background: #0f0f12;
+  background: var(--inset);
   border: 1px solid var(--border);
   border-radius: 14px;
 }
@@ -1527,11 +1527,11 @@ select:disabled {
 }
 
 .faq-item summary:hover {
-  color: var(--aqua-bright);
+  color: var(--link-hover);
 }
 
 .faq-item[open ] summary {
-  color: var(--aqua);
+  color: var(--link);
   border-bottom: 1px solid var(--border);
 }
 
@@ -1555,12 +1555,12 @@ select:disabled {
 }
 
 .faq-body code {
-  background: #0f0f12;
+  background: var(--inset);
   border: 1px solid var(--border);
   border-radius: 6px;
   padding: 1px 6px;
   font-size: 0.86em;
-  color: var(--aqua-bright);
+  color: var(--link);
 }
 
 .faq-links {

@@ -11,6 +11,52 @@ import { CHAIN_ID, CONTRACT_ADDRESS, CONTRACT_CONFIGURED, STUDIO_URL, explorerAd
 import { navigate, useRoute } from './lib/router'
 import './App.css'
 
+const THEME_KEY = 'jokes-launchpad:theme'
+
+function getInitialTheme(): 'light' | 'dark' {
+  // The pre-paint script in index.html already set dataset.theme from
+  // the same source, so this just reads it back — no flash, no mismatch.
+  const d = document.documentElement.dataset.theme
+  if (d === 'light' || d === 'dark') return d
+  try {
+    const stored = window.localStorage.getItem(THEME_KEY)
+    if (stored === 'light' || stored === 'dark') return stored
+  } catch {
+    /* ignore */
+  }
+  return window.matchMedia('(prefers-color-scheme: light)').matches
+    ? 'light'
+    : 'dark'
+}
+
+/** Dark / Light toggle. Dark is the default; the choice persists. */
+function ThemeToggle() {
+  const [theme, setTheme] = useState<'light' | 'dark'>(getInitialTheme)
+  const toggle = () => {
+    const next = theme === 'dark' ? 'light' : 'dark'
+    setTheme(next)
+    document.documentElement.dataset.theme = next
+    try {
+      window.localStorage.setItem(THEME_KEY, next)
+    } catch {
+      /* ignore */
+    }
+    const m = document.querySelector('meta[name="theme-color"]')
+    if (m) m.setAttribute('content', next === 'light' ? '#f7f7f4' : '#0a0a0b')
+  }
+  return (
+    <button
+      className="btn btn-ghost btn-sm"
+      onClick={toggle}
+      aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+      title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
+      type="button"
+    >
+      {theme === 'dark' ? '☀️ Light' : '🌙 Dark'}
+    </button>
+  )
+}
+
 function CopyButton({ text, label }: { text: string; label?: string }) {
   const [copied, setCopied] = useState(false)
   const copy = async () => {
@@ -152,6 +198,7 @@ export default function App() {
             <a href="/#trade" onClick={homeSectionClick('trade')}>Trade</a>
             <a href="/#faq" onClick={homeSectionClick('faq')}>FAQ</a>
           </nav>
+          <ThemeToggle />
           <WalletBar
             wallet={wallet}
             onConnect={setWallet}
@@ -199,6 +246,7 @@ export default function App() {
             <a href="/#trade" onClick={homeSectionClick('trade')}>Trade</a>
             <a href="/#faq" onClick={homeSectionClick('faq')}>FAQ</a>
           </nav>
+          <ThemeToggle />
           <WalletBar
             wallet={wallet}
             onConnect={setWallet}
@@ -257,6 +305,7 @@ export default function App() {
           <a href="#trade" onClick={anchorClick('trade')}>Trade</a>
           <a href="#faq" onClick={anchorClick('faq')}>FAQ</a>
         </nav>
+        <ThemeToggle />
         <WalletBar
           wallet={wallet}
           onConnect={setWallet}
