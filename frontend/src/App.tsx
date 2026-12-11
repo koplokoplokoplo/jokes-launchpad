@@ -230,13 +230,6 @@ export default function App() {
               Source code
             </a>
           </p>
-          <p className="muted">
-            v1 contract{' '}
-            <a href={explorerAddress('0x8F60d40f0FCBFd5225b03fF554b907CF25a47b5d')} target="_blank" rel="noreferrer">
-              0x8F60d40f0FCBFd5225b03fF554b907CF25a47b5d
-            </a>{' '}
-            <CopyButton text="0x8F60d40f0FCBFd5225b03fF554b907CF25a47b5d" label="Copy" />
-          </p>
         </footer>
       </div>
     )
@@ -291,19 +284,6 @@ export default function App() {
             >
               Source code
             </a>
-          </p>
-          <p className="muted">
-            {CONTRACT_CONFIGURED ? (
-              <>
-                Contract{' '}
-                <a href={explorerAddress(CONTRACT_ADDRESS!)} target="_blank" rel="noreferrer">
-                  {CONTRACT_ADDRESS}
-                </a>{' '}
-                <CopyButton text={CONTRACT_ADDRESS!} label="Copy" />
-              </>
-            ) : (
-              'Contract not deployed yet — set VITE_CONTRACT_ADDRESS to wire it in.'
-            )}
           </p>
         </footer>
       </div>
@@ -458,19 +438,6 @@ export default function App() {
           >
             Source code
           </a>
-        </p>
-        <p className="muted">
-          {CONTRACT_CONFIGURED ? (
-            <>
-              Contract{' '}
-              <a href={explorerAddress(CONTRACT_ADDRESS!)} target="_blank" rel="noreferrer">
-                {CONTRACT_ADDRESS}
-              </a>{' '}
-              <CopyButton text={CONTRACT_ADDRESS!} label="Copy" />
-            </>
-          ) : (
-            'Contract not deployed yet — set VITE_CONTRACT_ADDRESS to wire it in.'
-          )}
         </p>
       </footer>
     </div>
