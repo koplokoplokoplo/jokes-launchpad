@@ -89,3 +89,27 @@ Connect wallet beneran, prompt Add Studionet, connect via testnet key, submit/ju
 - **Submit/judge: jalan.** Judging ~53 detik, skor + alasan tertulis, threshold Funny ≥7 ditegakkan (6 = rejected meski Original 7). Launch step v2 belum dites karena joke ditolak.
 - **UI vs on-chain: cocok.** Estimate, price impact, dan dust refund persis seperti yang UI tampilkan.
 - **Sisa PR polish:** direct anchor load, error joke-not-found, sinkronisasi antar panel + timestamp, label chart, sisa dialog wallet, sanitasi amount, dan copy rejected.
+
+---
+
+## 4. Retest 11 Desember 2026, 23:09–23:14 WIB
+
+### On-chain
+- Kontrak/board/curve tidak berubah dari v2 (kontrak `0x13625C466e5a7A33d5152Ceb51ffDB63fB985AB3`).
+- Joke baru Grandma's Seed Phrase ($GRANDMA, joke #2, tx `0x700f03f64be45716f4d20b125f4faf555893f05856c5ec56eecfcb8884f4bd42`) ditolak: Funny 5/10, Original 5/10, Appropriate Yes. Finalize 79,3 detik, fee 0,000319764 GEN (~4x fee submit sebelumnya).
+- `launch_token` v2 masih belum terverifikasi on-chain. Board akhir 3 joke, saldo 99,951118604 GEN.
+- Situs menambah halaman `/rescue-v1` untuk 50.000 $GASLIT v1 yang stranded; user memutuskan tidak perlu di-rescue.
+
+### QA UI — 9 bug sisa v2
+1. Direct anchor load: **FIXED** (/#faq dan /#submit mendarat di section; nav setelahnya tetap bisa scroll).
+2. Joke ID invalid: **FIXED** ("Joke not found" + link board, tidak ada lagi "Transaction failed" palsu).
+3. Label chart kepotong: **tidak bisa direproduksi** di supply 0; perilaku tepi kanan di supply ~95.445 belum terverifikasi tanpa trade.
+4. Token selector nyangkut: **FIXED** (Escape/blur revert ke $GASLIT, hint "0 matches — Esc to keep $GASLIT").
+5. Sisa dialog wallet: **FIXED** (error no-wallet bersih, tidak ada dialog kosong/Cancel melayang).
+6. Panel desync + timestamp: **FIXED** (timestamp last refresh/last updated di board/trade/detail; desync tidak ter-reproduksi, angka konsisten).
+7. Sanitasi amount diam-diam: **FIXED** ("-5" dan "abc" tetap apa adanya + pesan error inline).
+8. Nit copy/state: **sebagian besar FIXED** (detail rejected menjelaskan Funny 6 < 7; tombol disabled muted; "1 jokes" tidak ter-reproduksi; sisa kecil: deskripsi aksesibilitas tooltip).
+9. Skeleton & draft: **FIXED** (skeleton bersih tidak tumpang tindih; "Draft restored from your last visit." + "Clear draft" jalan).
+
+### Regresi
+Tidak ada bug baru/regresi. Search/filter/sort, detail /joke/0 dan /joke/1, validasi submit (termasuk joke 3100 karakter over limit), estimate/validasi trade, nav/FAQ, 404 branded ("This page bombed."), loading/refresh/auto-refresh (~30 detik, joke #2 muncul live), copy-address, dan wallet gating semua jalan. Belum ditest: layout mobile, label chart di supply tinggi, flow wallet-connected.

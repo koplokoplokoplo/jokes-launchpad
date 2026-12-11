@@ -153,6 +153,21 @@ export default function SubmitJoke({
   const valid = !jokeErr && !nameErr && !symbolErr
   const anyTouched = touched.joke || touched.name || touched.symbol
 
+  // Why the submit button is disabled, if it is. This used to live
+  // only in the button's `title` tooltip — but a disabled button
+  // never receives hover or focus, so the tooltip never appeared
+  // exactly when it was needed. It is now visible text under the
+  // button (and announced via aria-describedby).
+  const blocker = !CONTRACT_CONFIGURED
+    ? 'The contract is not configured yet'
+    : !wallet
+      ? 'Connect your wallet first'
+      : !valid
+        ? anyTouched
+          ? 'Fix the errors above first'
+          : 'Fill in the joke, token name, and symbol first'
+        : undefined
+
   const clearDraft = () => {
     setJokeText('')
     setTokenName('')
@@ -350,18 +365,16 @@ export default function SubmitJoke({
         className="btn btn-primary btn-lg"
         onClick={() => void submit()}
         disabled={!wallet || busy || !CONTRACT_CONFIGURED}
-        title={
-          !wallet
-            ? 'Connect your wallet first'
-            : !valid
-              ? anyTouched
-                ? 'Fix the errors above first'
-                : 'Fill in the joke, token name, and symbol first'
-              : undefined
-        }
+        title={blocker}
+        aria-describedby={blocker ? 'submit-blocker' : undefined}
       >
         {busy ? 'Submitting — waiting for the judge…' : 'Submit joke for judging'}
       </button>
+      {blocker && (
+        <p className="muted small" id="submit-blocker">
+          {blocker}.
+        </p>
+      )}
       <TxStatus
         progress={progress}
         error={error}
