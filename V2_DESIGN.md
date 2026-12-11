@@ -7,10 +7,12 @@ Frontend points at v2 (Vercel env `VITE_CONTRACT_ADDRESS` updated).
 Bang reversed his 19:15 WIB "UI warnings only" call at 19:17 WIB
 ("Buat v2 kontrak, curve diperbaiki") — this is the build he ordered.
 
-**Decision needed from Bang (still open):** rescue the stranded 50,000
-$GASLIT on v1 with a ~0.003 GEN buy, or leave it. And: which jokes, if
-any, are worth re-submitting on v2 (joke ids restart at 0; re-running
-the judge costs ~55 s + ~0.1 GEN fee each and scores may differ)?
+**Decision needed from Bang (still open):** sell the rescued 50,000
+$GASLIT on v1 via https://jokeslaunch.vercel.app/rescue-v1 (one Rabby
+signature) — the 0.003 GEN top-up buy is done, reserve is 0.0505 GEN.
+And: which jokes, if any, are worth re-submitting on v2 (joke ids
+restart at 0; re-running the judge costs ~55 s + ~0.1 GEN fee each
+and scores may differ)?
 
 ## Why this was on the table
 
@@ -127,25 +129,32 @@ appreciation. Integrating both sides is the clean fix.
 
 ## Separate: rescuing the stranded 50,000 $GASLIT on v1
 
-This is independent of v2, on the live v1 contract, and is verified
-numerically (not yet executed):
+**Status: buy done 2026-12-11 ~21:21 WIB, sell waiting on Bang's signature.**
+Bang approved the rescue at 21:20 WIB ("Ya, rescue 50.000 $GASLIT di v1").
 
-- Bang's v1 position: 50,000 $GASLIT, supply 50,000, reserve 0.0475 GEN.
-- A fresh buy of **~0.003 GEN** (by anyone, including Bang) adds 2,857 tokens
-  and lifts the reserve to 0.0505 GEN — then selling the 50,000 refunds
-  **0.05014285 GEN**. Selling the max sellable of the 2,857 new tokens (356)
-  refunds a further 0.00035689 GEN.
-- Net: **~0.0505 GEN recovered of the 0.05 GEN at stake**; only 2,501 tokens
-  (~0.0025 GEN at floor price) stay stranded. Total recovered across both
-  sells: 0.1029997 GEN vs 0.103 GEN paid — essentially whole, minus fees.
-- If Bang does the rescue buy himself he should expect the same ~36–55 s
-  finalization per write as before. No contract change needed; it is just a
-  normal buy + sell on the v1 contract (the live site now points at v2, so
-  the rescue would need the v1 address / an old deploy, or a direct call).
+- Burner buy executed on v1: 0.003 GEN, tx
+  `0xb7da8fcb6db25eeff837bbedf287b690b69bd3e259a59102d15c9ba989e0b0ff`
+  (status 5, FINISHED_WITH_RETURN). Verified live right after: supply
+  52,857, reserve 0.0505 GEN, burner balance 2,857 $GASLIT — exactly as
+  designed. The buy was done by the burner (profile 941) so Bang only
+  needs one signature, for the sell.
+- The sell must be signed by the holder — Bang's Rabby
+  `0xEd10…772C` — the app never sees a key. Signing path:
+  **https://jokeslaunch.vercel.app/rescue-v1** (commit 1cadb69), a
+  dedicated page that reads the v1 contract only, shows the v1-formula
+  refund, and sells the whole balance in one tx. The old v1 preview
+  deployment could not serve this: it sits behind Vercel SSO login.
+  The live board stays on v2 and is unaffected.
+- Expected sell: 50,000 $GASLIT → **0.05014285 GEN** refund (v1
+  formula: 50,000 × price(2,857)). After it: supply 2,857, reserve
+  0.00035715 GEN. The burner's 2,857 tokens stay on v1 (only 356 of
+  them are still sellable; not worth a tx — left behind).
+- Net for Bang: **~0.0505 GEN recovered of the 0.05 GEN at stake**; only
+  2,501 tokens (~0.0025 GEN at floor price) stay stranded.
 
 ## What I need from Bang
 
-1. **Rescue buy on v1: do it?** Only if he wants the 50,000 $GASLIT back
-   (~0.0505 GEN for a 0.003 GEN buy). Say the word and I can walk through it
-   or he can do it with a direct contract call.
+1. **Sell the 50,000 $GASLIT on /rescue-v1** (one signature from his
+   Rabby 0xEd10…772C) — the buy is done, the reserve is topped up,
+   the page is live.
 2. **Which jokes to re-submit on v2, if any** (or start fresh)?
