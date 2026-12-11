@@ -309,16 +309,6 @@ export default function App() {
           <strong>Testnet only.</strong> Studionet GEN and joke tokens have no
           real-world value — test wallet only, never your main wallet.
         </span>
-        <span className="slim-banner-item">
-          <strong>Funny, or it doesn't launch.</strong> Every token passed an
-          on-chain LLM funny-check before it could launch.
-        </span>
-        <span className="slim-banner-item">
-          Need test GEN?{' '}
-          <a href={STUDIO_URL} target="_blank" rel="noreferrer">
-            Get some in GenLayer Studio →
-          </a>
-        </span>
       </div>
 
       <main>

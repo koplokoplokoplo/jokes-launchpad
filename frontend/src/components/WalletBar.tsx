@@ -341,6 +341,30 @@ export default function WalletBar({
             Add Studionet to wallet
           </span>
         </button>
+        <a
+          className="wallet-icon-btn"
+          href={STUDIO_URL}
+          target="_blank"
+          rel="noreferrer"
+          aria-label="Get test GEN in GenLayer Studio"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            width="16"
+            height="16"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z" />
+          </svg>
+          <span className="wallet-tip" aria-hidden="true">
+            Get test GEN in GenLayer Studio
+          </span>
+        </a>
         <button
           type="button"
           className="wallet-icon-btn"
