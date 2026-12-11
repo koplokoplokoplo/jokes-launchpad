@@ -404,38 +404,42 @@ export default function WalletBar({
           </div>,
           document.body,
         )}
-      {showLocalKey && (
-        <div className="localkey-box">
-          <p className="warn">
-            <strong>Testnet only.</strong> Paste your OWN GenLayer Studionet
-            testnet private key. It is stored ONLY in this browser's
-            localStorage, never sent anywhere except as transaction signatures
-            to the Studionet RPC. Never paste a mainnet key or a key that
-            holds real funds. Get a free test wallet in{' '}
-            <a href={STUDIO_URL} target="_blank" rel="noreferrer">
-              GenLayer Studio
-            </a>{' '}
-            and fund it with test GEN there.
-          </p>
-          <div className="localkey-row">
-            <input
-              type="password"
-              value={keyInput}
-              onChange={(e) => setKeyInput(e.target.value)}
-              placeholder="0x… (64 hex characters)"
-              aria-label="Studionet testnet private key"
-              autoComplete="off"
-              spellCheck={false}
-            />
-            <button className="btn btn-primary btn-sm" onClick={connectLocalKey}>
-              Connect key
-            </button>
-          </div>
-          {keyError && <p className="field-error">{keyError}</p>}
+      {(showLocalKey || error || networkMsg) && (
+        <div className="wallet-popover">
+          {error && <p className="field-error">{error}</p>}
+          {networkMsg && <p className="muted">{networkMsg}</p>}
+          {showLocalKey && (
+            <div className="localkey-box">
+              <p className="warn">
+                <strong>Testnet only.</strong> Paste your OWN GenLayer Studionet
+                testnet private key. It is stored ONLY in this browser's
+                localStorage, never sent anywhere except as transaction signatures
+                to the Studionet RPC. Never paste a mainnet key or a key that
+                holds real funds. Get a free test wallet in{' '}
+                <a href={STUDIO_URL} target="_blank" rel="noreferrer">
+                  GenLayer Studio
+                </a>{' '}
+                and fund it with test GEN there.
+              </p>
+              <div className="localkey-row">
+                <input
+                  type="password"
+                  value={keyInput}
+                  onChange={(e) => setKeyInput(e.target.value)}
+                  placeholder="0x… (64 hex characters)"
+                  aria-label="Studionet testnet private key"
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+                <button className="btn btn-primary btn-sm" onClick={connectLocalKey}>
+                  Connect key
+                </button>
+              </div>
+              {keyError && <p className="field-error">{keyError}</p>}
+            </div>
+          )}
         </div>
       )}
-      {error && <p className="field-error">{error}</p>}
-      {networkMsg && <p className="muted">{networkMsg}</p>}
     </div>
   )
 }
