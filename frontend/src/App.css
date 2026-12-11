@@ -310,6 +310,10 @@
   margin: 16px 0;
   font-weight: 600;
   font-size: 0.92rem;
+  /* Pack content to the top even if this grid is ever stretched by a
+     parent — otherwise auto tracks absorb the extra height and push
+     the input down (see .field-row). */
+  align-content: start;
 }
 
 .field-hint {
@@ -322,6 +326,11 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 16px;
+  /* Top-align the columns: without this, grid items stretch to the row
+     height (set by the taller column — Token symbol has a hint line),
+     and the shorter column's tracks stretch, pushing its input ~14px
+     down and ~14px taller than its neighbour. */
+  align-items: start;
 }
 
 @media (max-width: 640px) {
