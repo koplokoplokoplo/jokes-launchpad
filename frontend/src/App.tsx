@@ -108,6 +108,7 @@ function TopNav({ route }: { route: Route }) {
     { to: '/', name: 'home', label: 'Board' },
     { to: '/submit', name: 'submit', label: 'Submit a joke' },
     { to: '/trade', name: 'trade', label: 'Trade' },
+    { to: '/portfolio', name: 'portfolio', label: 'Portfolio' },
     { to: '/faq', name: 'faq', label: 'FAQ' },
   ]
   return (
@@ -411,10 +412,10 @@ export default function App() {
           <SubmitJoke wallet={wallet} onSubmitted={() => bump()} />
         )}
         {route.name === 'trade' && (
-          <>
-            <TradePanel wallet={wallet} joke={selected} onTraded={bump} onSelectJoke={handleSelectJoke} />
-            <Portfolio wallet={wallet} refreshKey={refreshKey} onSelectJoke={handleSelectJoke} />
-          </>
+          <TradePanel wallet={wallet} joke={selected} onTraded={bump} onSelectJoke={handleSelectJoke} />
+        )}
+        {route.name === 'portfolio' && (
+          <Portfolio wallet={wallet} refreshKey={refreshKey} onSelectJoke={handleSelectJoke} />
         )}
         {route.name === 'faq' && <Faq />}
       </main>

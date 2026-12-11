@@ -15,6 +15,7 @@ export type Route =
   | { name: 'home' }
   | { name: 'submit' }
   | { name: 'trade' }
+  | { name: 'portfolio' }
   | { name: 'faq' }
   | { name: 'joke'; id: number }
   | { name: 'rescue-v1' }
@@ -24,6 +25,7 @@ export function parseRoute(pathname: string): Route {
   if (pathname === '/' || pathname === '/index.html') return { name: 'home' }
   if (pathname === '/submit' || pathname === '/submit/') return { name: 'submit' }
   if (pathname === '/trade' || pathname === '/trade/') return { name: 'trade' }
+  if (pathname === '/portfolio' || pathname === '/portfolio/') return { name: 'portfolio' }
   if (pathname === '/faq' || pathname === '/faq/') return { name: 'faq' }
   if (pathname === '/rescue-v1' || pathname === '/rescue-v1/') return { name: 'rescue-v1' }
   // Any /joke/<segment> is a detail route — a non-numeric segment

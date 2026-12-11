@@ -8,11 +8,13 @@ import {
   type Joke,
 } from '../lib/genlayer'
 import type { WalletState } from './WalletBar'
+import { navigate } from '../lib/router'
 
 /**
  * Portfolio: every launched token the connected wallet holds, in one
  * list — balance, what the whole position is worth if sold now, and
- * share of supply. Clicking a row arms the trade panel for that token.
+ * share of supply. Clicking a row opens the Trade page with that token
+ * armed.
  * Without a wallet it says so plainly instead of showing an empty list.
  */
 export default function Portfolio({
@@ -61,7 +63,7 @@ export default function Portfolio({
 
   const pick = (j: Joke) => {
     onSelectJoke(j)
-    document.getElementById('trade')?.scrollIntoView()
+    navigate('/trade')
   }
 
   return (
@@ -75,7 +77,17 @@ export default function Portfolio({
         <p className="muted small">Loading your holdings…</p>
       ) : rows.length === 0 ? (
         <p className="muted">
-          No tokens yet — buy one from the Trade panel below.
+          No tokens yet — buy one from the{' '}
+          <a
+            href="/trade"
+            onClick={(e) => {
+              e.preventDefault()
+              navigate('/trade')
+            }}
+          >
+            Trade page
+          </a>
+          .
         </p>
       ) : (
         <ul className="portfolio-list">

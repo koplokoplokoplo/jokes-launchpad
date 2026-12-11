@@ -447,7 +447,10 @@ the matching route):
   with that token armed.
 - `/submit` — Submit a joke (draft survives page switches: it is saved
   to localStorage until successfully submitted).
-- `/trade` — Trade panel + your portfolio.
+- `/trade` — Trade panel (clicking a portfolio row opens it with that
+  token armed).
+- `/portfolio` — Your portfolio: every launched token the wallet holds,
+  with balance, sell-all value and share of supply.
 - `/faq` — FAQ.
 - `/joke/:id` — one joke's detail + trade. `/rescue-v1` — the unused
   v1 rescue page.
