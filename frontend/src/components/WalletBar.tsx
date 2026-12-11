@@ -58,8 +58,6 @@ export default function WalletBar({
   const [discovered, setDiscovered] = useState<DiscoveredWallet[]>([])
   const [showPicker, setShowPicker] = useState(false)
   const [showLocalKey, setShowLocalKey] = useState(false)
-  const [showAccount, setShowAccount] = useState(false)
-  const [copied, setCopied] = useState(false)
   const [busy, setBusy] = useState(false)
   const [discovering, setDiscovering] = useState(false)
   const [error, setError] = useState('')
@@ -176,18 +174,15 @@ export default function WalletBar({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // Escape closes the wallet picker and account modals.
+  // Escape closes the wallet picker modal.
   useEffect(() => {
-    if (!showPicker && !showAccount) return
+    if (!showPicker) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setShowPicker(false)
-        setShowAccount(false)
-      }
+      if (e.key === 'Escape') setShowPicker(false)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [showPicker, showAccount])
+  }, [showPicker])
 
   const openPicker = async () => {
     setError('')
@@ -302,36 +297,30 @@ export default function WalletBar({
   }
 
   if (wallet) {
-    // Connected: one compact pill (wallet icon + short address). The
-    // balance, explorer link, copy and disconnect live in the account
-    // popup behind one click — the header stays a single short pill.
-    const disconnect = () => {
-      setShowAccount(false)
-      if (wallet.mode === 'localkey') disconnectLocalKey()
-      else disconnectBrowser()
-    }
-    const copyAddress = async () => {
-      try {
-        await navigator.clipboard.writeText(wallet.address)
-        setCopied(true)
-        window.setTimeout(() => setCopied(false), 2000)
-      } catch {
-        /* clipboard unavailable — the full address is shown on hover too */
-      }
-    }
     return (
       <div className="walletbar walletbar--connected">
-        <button
-          type="button"
-          className="account-pill"
-          onClick={() => setShowAccount(true)}
-          aria-label={`Wallet ${wallet.address.slice(0, 6)}…${wallet.address.slice(-4)} — show account`}
-          title={wallet.address}
+        <span className="wallet-chip" title={wallet.address}>
+          <span className="wallet-dot" />
+          {wallet.address.slice(0, 6)}…{wallet.address.slice(-4)}
+        </span>
+        <span
+          className="wallet-balance"
+          title={gen === null ? 'GEN balance on Studionet' : `${formatGen(gen)} GEN on Studionet`}
+        >
+          {gen === null ? '…' : `${formatGenShort(gen)} GEN`}
+        </span>
+        <a
+          className="wallet-link"
+          href={explorerAddress(wallet.address)}
+          target="_blank"
+          rel="noreferrer"
+          aria-label="View on explorer"
+          title="View on explorer"
         >
           <svg
             viewBox="0 0 24 24"
-            width="16"
-            height="16"
+            width="15"
+            height="15"
             fill="none"
             stroke="currentColor"
             strokeWidth="2"
@@ -339,89 +328,17 @@ export default function WalletBar({
             strokeLinejoin="round"
             aria-hidden="true"
           >
-            <rect x="3" y="6" width="18" height="14" rx="3" />
-            <path d="M3 10h18" />
-            <circle cx="17" cy="15" r="1" fill="currentColor" stroke="none" />
+            <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+            <polyline points="15 3 21 3 21 9" />
+            <line x1="10" y1="14" x2="21" y2="3" />
           </svg>
-          {wallet.address.slice(0, 6)}…{wallet.address.slice(-4)}
+        </a>
+        <button
+          className="btn btn-ghost btn-sm"
+          onClick={() => (wallet.mode === 'localkey' ? disconnectLocalKey() : disconnectBrowser())}
+        >
+          Disconnect{wallet.mode === 'localkey' ? ' + forget key' : ''}
         </button>
-        {showAccount &&
-          createPortal(
-            <div className="modal-backdrop" onClick={() => setShowAccount(false)}>
-              <div
-                className="modal account-modal"
-                role="dialog"
-                aria-modal="true"
-                aria-label="Wallet account"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <button
-                  type="button"
-                  className="modal-close"
-                  onClick={() => setShowAccount(false)}
-                  aria-label="Close"
-                >
-                  ×
-                </button>
-                <div className="account-avatar" aria-hidden="true">
-                  🐒
-                </div>
-                <p className="account-address">{wallet.address.slice(0, 6)}…{wallet.address.slice(-4)}</p>
-                <p
-                  className="muted account-balance"
-                  title={gen === null ? 'GEN balance on Studionet' : `${formatGen(gen)} GEN on Studionet`}
-                >
-                  {gen === null ? '…' : `${formatGenShort(gen)} GEN`}
-                </p>
-                <a
-                  className="account-explorer"
-                  href={explorerAddress(wallet.address)}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  View on explorer ↗
-                </a>
-                <div className="account-actions">
-                  <button type="button" className="btn btn-ghost" onClick={() => void copyAddress()}>
-                    <svg
-                      viewBox="0 0 24 24"
-                      width="16"
-                      height="16"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <rect x="9" y="9" width="13" height="13" rx="2" />
-                      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-                    </svg>
-                    {copied ? 'Copied' : 'Copy Address'}
-                  </button>
-                  <button type="button" className="btn btn-ghost" onClick={disconnect}>
-                    <svg
-                      viewBox="0 0 24 24"
-                      width="16"
-                      height="16"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-                      <polyline points="16 17 21 12 16 7" />
-                      <line x1="21" y1="12" x2="9" y2="12" />
-                    </svg>
-                    Disconnect{wallet.mode === 'localkey' ? ' + forget key' : ''}
-                  </button>
-                </div>
-              </div>
-            </div>,
-            document.body,
-          )}
       </div>
     )
   }
