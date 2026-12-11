@@ -573,10 +573,27 @@ select:disabled {
 }
 
 .walletbar--connected {
+  margin-left: auto;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 999px;
   padding: 7px 8px 7px 16px;
+}
+
+/* Connected, the wallet pill (~585px with label + balance + Explorer +
+   Disconnect) can never share the 1072px header row with the brand,
+   the nav and the theme toggle — it used to wrap to a second row and
+   sit mid-page. So when connected, the nav takes its own full-width
+   row and the chain badge hides (the footer still names the chain),
+   leaving row 1 to brand + theme + the pill pinned top-right, exactly
+   where Connect wallet was. */
+.topbar--connected .topnav {
+  order: 3;
+  width: 100%;
+}
+
+.topbar--connected .chain-badge {
+  display: none;
 }
 
 .wallet-chip {

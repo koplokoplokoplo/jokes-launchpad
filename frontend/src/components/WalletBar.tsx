@@ -65,9 +65,10 @@ export default function WalletBar({
   const [keyInput, setKeyInput] = useState('')
   const [keyError, setKeyError] = useState('')
   const [networkMsg, setNetworkMsg] = useState('')
-  // Success feedback is a toast: it clears itself after 5 s so it
-  // never sits on the page forever. Errors stay until the next action
-  // — they carry instructions worth re-reading.
+  // Every network message is a toast: it clears itself so it never
+  // sits on the page forever. Success goes in 5 s; the no-wallet and
+  // error messages carry instructions worth re-reading, so they get
+  // 10 s.
   const networkMsgTimer = useRef<number | null>(null)
   const clearNetworkMsgTimer = () => {
     if (networkMsgTimer.current !== null) {
@@ -75,10 +76,10 @@ export default function WalletBar({
       networkMsgTimer.current = null
     }
   }
-  const flashNetworkMsg = (msg: string) => {
+  const flashNetworkMsg = (msg: string, ms = 5000) => {
     clearNetworkMsgTimer()
     setNetworkMsg(msg)
-    networkMsgTimer.current = window.setTimeout(() => setNetworkMsg(''), 5000)
+    networkMsgTimer.current = window.setTimeout(() => setNetworkMsg(''), ms)
   }
   useEffect(() => clearNetworkMsgTimer, [])
 
@@ -240,13 +241,13 @@ export default function WalletBar({
     try {
       const found = await discoverWallets()
       if (found.length === 0) {
-        setNetworkMsg('No wallet found — add Studionet manually (chain 61999, RPC https://studio.genlayer.com/api).')
+        flashNetworkMsg('No wallet found — add Studionet manually (chain 61999, RPC https://studio.genlayer.com/api).', 10000)
         return
       }
       await addStudionetNetwork(found[0].provider)
       flashNetworkMsg(`Studionet added to ${found[0].name}. You can now connect.`)
     } catch (e) {
-      setNetworkMsg(e instanceof Error ? e.message : 'Could not add the network.')
+      flashNetworkMsg(e instanceof Error ? e.message : 'Could not add the network.', 10000)
     } finally {
       setBusy(false)
     }

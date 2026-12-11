@@ -197,7 +197,7 @@ export default function App() {
   if (route.name === 'rescue-v1') {
     return (
       <div className="app">
-        <header className="topbar">
+        <header className={wallet ? "topbar topbar--connected" : "topbar"}>
           <div className="brand">
             <span className="brand-mark">😂</span>
             <span className="brand-name">Jokes Launchpad</span>
@@ -241,7 +241,7 @@ export default function App() {
   if (route.name === 'joke') {
     return (
       <div className="app">
-        <header className="topbar">
+        <header className={wallet ? "topbar topbar--connected" : "topbar"}>
           <div className="brand">
             <span className="brand-mark">😂</span>
             <span className="brand-name">Jokes Launchpad</span>
@@ -290,7 +290,7 @@ export default function App() {
 
   return (
     <div className="app">
-      <header className="topbar">
+      <header className={wallet ? "topbar topbar--connected" : "topbar"}>
         <div className="brand">
           <span className="brand-mark">😂</span>
           <span className="brand-name">Jokes Launchpad</span>
