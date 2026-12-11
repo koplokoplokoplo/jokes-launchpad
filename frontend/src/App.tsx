@@ -2,9 +2,12 @@ import { useState } from 'react'
 import WalletBar, { type WalletState } from './components/WalletBar'
 import SubmitJoke from './components/SubmitJoke'
 import JokeBoard from './components/JokeBoard'
+import JokeDetail from './components/JokeDetail'
+import Faq from './components/Faq'
 import TradePanel from './components/TradePanel'
 import type { Joke } from './lib/genlayer'
 import { CHAIN_ID, CONTRACT_ADDRESS, CONTRACT_CONFIGURED, STUDIO_URL, explorerAddress } from './lib/config'
+import { navigate, useRoute } from './lib/router'
 import './App.css'
 
 function CopyButton({ text, label }: { text: string; label?: string }) {
@@ -56,15 +59,83 @@ export default function App() {
   const [wallet, setWallet] = useState<WalletState | null>(null)
   const [selected, setSelected] = useState<Joke | null>(null)
   const [refreshKey, setRefreshKey] = useState(0)
+  const route = useRoute()
 
   const bump = () => setRefreshKey((k) => k + 1)
 
-  // Single-page app: any path other than / is a dead link, not a route.
-  // (vercel.json rewrites unknown paths to index.html so this renders
-  // instead of Vercel's bare 404.)
-  const path = window.location.pathname
-  if (path !== '/' && path !== '/index.html') {
+  // Selecting a token on a detail page moves to THAT token's detail
+  // page; on the home page it just arms the trade panel.
+  const handleSelectJoke = (j: Joke) => {
+    setSelected(j)
+    if (route.name === 'joke' && route.id !== j.id) {
+      navigate(`/joke/${j.id}`)
+    }
+  }
+
+  // Single-page app: any path other than / and /joke/:id is a dead
+  // link, not a route. (vercel.json rewrites unknown paths to
+  // index.html so this renders instead of Vercel's bare 404.)
+  if (route.name === 'not-found') {
     return <NotFound />
+  }
+
+  if (route.name === 'joke') {
+    return (
+      <div className="app">
+        <header className="topbar">
+          <div className="brand">
+            <span className="brand-mark">😂</span>
+            <span className="brand-name">Jokes Launchpad</span>
+            <span className="chain-badge">Studionet · {CHAIN_ID}</span>
+          </div>
+          <nav className="topnav">
+            <a href="/">Board</a>
+            <a href="/#submit">Submit a joke</a>
+            <a href="/#trade">Trade</a>
+            <a href="/#faq">FAQ</a>
+          </nav>
+          <WalletBar
+            wallet={wallet}
+            onConnect={setWallet}
+            onDisconnect={() => setWallet(null)}
+          />
+        </header>
+
+        <JokeDetail
+          key={route.id}
+          id={route.id}
+          wallet={wallet}
+          onSelectJoke={handleSelectJoke}
+          onTraded={bump}
+        />
+
+        <footer className="footer">
+          <p>
+            Jokes Launchpad · GenLayer Studionet (chain {CHAIN_ID}) ·{' '}
+            <a href={STUDIO_URL} target="_blank" rel="noreferrer">
+              GenLayer Studio
+            </a>{' '}
+            ·{' '}
+            <a href="https://docs.genlayer.com" target="_blank" rel="noreferrer">
+              GenLayer docs
+            </a>
+          </p>
+          <p className="muted">
+            {CONTRACT_CONFIGURED ? (
+              <>
+                Contract{' '}
+                <a href={explorerAddress(CONTRACT_ADDRESS!)} target="_blank" rel="noreferrer">
+                  {CONTRACT_ADDRESS}
+                </a>{' '}
+                <CopyButton text={CONTRACT_ADDRESS!} label="Copy" />
+              </>
+            ) : (
+              'Contract not deployed yet — set VITE_CONTRACT_ADDRESS to wire it in.'
+            )}
+          </p>
+        </footer>
+      </div>
+    )
   }
 
   return (
@@ -79,6 +150,7 @@ export default function App() {
           <a href="#board">Board</a>
           <a href="#submit">Submit a joke</a>
           <a href="#trade">Trade</a>
+          <a href="#faq">FAQ</a>
         </nav>
         <WalletBar
           wallet={wallet}
@@ -137,8 +209,9 @@ export default function App() {
                 gives a verdict + reason.
               </li>
               <li>
-                <strong>3 · Launch</strong> — APPROVED jokes launch a token; anyone
-                can buy and sell on the curve.
+                <strong>3 · Launch</strong> — APPROVED jokes need a separate
+                launch transaction (~37 sec); then anyone can buy and sell
+                on the curve.
               </li>
             </ol>
           </div>
@@ -182,14 +255,15 @@ export default function App() {
           wallet={wallet}
           selectedId={selected?.id ?? null}
           onSelect={(j) => {
-            setSelected(j)
+            handleSelectJoke(j)
             document.getElementById('trade')?.scrollIntoView({ behavior: 'smooth' })
           }}
           refreshKey={refreshKey}
           onLaunched={bump}
         />
         <SubmitJoke wallet={wallet} onSubmitted={() => bump()} />
-        <TradePanel wallet={wallet} joke={selected} onTraded={bump} onSelectJoke={setSelected} />
+        <TradePanel wallet={wallet} joke={selected} onTraded={bump} onSelectJoke={handleSelectJoke} />
+        <Faq />
       </main>
 
       <footer className="footer">

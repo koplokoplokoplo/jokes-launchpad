@@ -5,10 +5,12 @@ import {
   formatTokenCount,
   humanizeError,
   launchToken,
+  recordMyTx,
   type Joke,
   type TxProgress,
 } from '../lib/genlayer'
 import { CONTRACT_CONFIGURED } from '../lib/config'
+import { navigate } from '../lib/router'
 import type { WalletState } from './WalletBar'
 import { VerdictBadge } from './SubmitJoke'
 import TxStatus from './TxStatus'
@@ -93,7 +95,14 @@ export default function JokeBoard({
     setTxError('')
     setTxErrorDetail('')
     try {
-      await launchToken(wallet, j.id, setProgress)
+      const { hash } = await launchToken(wallet, j.id, setProgress)
+      recordMyTx({
+        jokeId: j.id,
+        kind: 'launch',
+        hash,
+        at: Date.now(),
+        detail: `Launched $${j.symbol} — token is now tradable`,
+      })
       await load()
       onLaunched()
     } catch (e) {
@@ -234,7 +243,9 @@ export default function JokeBoard({
         {visible.map((j) => (
           <article
             key={j.id}
-            className={`joke-card ${selectedId === j.id ? 'joke-card--selected' : ''} ${j.launched ? 'joke-card--launched' : ''}`}
+            className={`joke-card joke-card--clickable ${selectedId === j.id ? 'joke-card--selected' : ''} ${j.launched ? 'joke-card--launched' : ''}`}
+            onClick={() => navigate(`/joke/${j.id}`)}
+            title="Open the detail page"
           >
             <div className="joke-card-top">
               <span className="joke-id">#{j.id}</span>
@@ -271,11 +282,21 @@ export default function JokeBoard({
                 </strong>
               </span>
             </div>
+            {j.verdict.toUpperCase() === 'APPROVED' && !j.launched && (
+              <p className="launch-hint">
+                Approved — but not launched yet. Launching is a{' '}
+                <strong>separate transaction</strong> (about 37 seconds),
+                and until it lands this token cannot be bought or sold.
+              </p>
+            )}
             <div className="joke-actions">
               {j.verdict.toUpperCase() === 'APPROVED' && !j.launched && (
                 <button
                   className="btn btn-primary btn-sm"
-                  onClick={() => void launch(j)}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    void launch(j)
+                  }}
                   disabled={!wallet || launchingId !== null || !CONTRACT_CONFIGURED}
                   title={!wallet ? 'Connect your wallet to launch' : 'Launch this token on the bonding curve'}
                 >
@@ -283,13 +304,28 @@ export default function JokeBoard({
                 </button>
               )}
               {j.launched && (
-                <button className="btn btn-primary btn-sm" onClick={() => onSelect(j)}>
+                <button
+                  className="btn btn-primary btn-sm"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    onSelect(j)
+                  }}
+                >
                   Trade ${j.symbol || j.name}
                 </button>
               )}
               {j.verdict.toUpperCase() === 'APPROVED' && !j.launched && !wallet && (
                 <span className="muted small">Connect a wallet to launch.</span>
               )}
+              <span
+                className="details-link"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  navigate(`/joke/${j.id}`)
+                }}
+              >
+                Details →
+              </span>
             </div>
           </article>
         ))}

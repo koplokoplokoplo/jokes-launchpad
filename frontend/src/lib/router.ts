@@ -1,0 +1,40 @@
+import { useEffect, useState } from 'react'
+
+/**
+ * Minimal client-side routing for the detail pages (no router dep).
+ *
+ * The app is one HTML file (vercel.json rewrites every path to
+ * index.html), so a detail URL like /joke/9 loads the app and the
+ * route is read from window.location.pathname. navigate() pushes a
+ * history entry without a reload and fires a popstate event so the
+ * route state updates; the back/forward buttons work via the native
+ * popstate event.
+ */
+
+export type Route = { name: 'home' } | { name: 'joke'; id: number } | { name: 'not-found' }
+
+export function parseRoute(pathname: string): Route {
+  if (pathname === '/' || pathname === '/index.html') return { name: 'home' }
+  const m = pathname.match(/^\/joke\/(\d+)\/?$/)
+  if (m) return { name: 'joke', id: Number(m[1]) }
+  return { name: 'not-found' }
+}
+
+export function useRoute(): Route {
+  const [path, setPath] = useState(() => window.location.pathname)
+  useEffect(() => {
+    const onChange = () => setPath(window.location.pathname)
+    window.addEventListener('popstate', onChange)
+    window.addEventListener('hashchange', onChange)
+    return () => {
+      window.removeEventListener('popstate', onChange)
+      window.removeEventListener('hashchange', onChange)
+    }
+  }, [])
+  return parseRoute(path)
+}
+
+export function navigate(path: string): void {
+  window.history.pushState(null, '', path)
+  window.dispatchEvent(new PopStateEvent('popstate'))
+}

@@ -2,11 +2,14 @@ import { useEffect, useState } from 'react'
 import {
   fetchJokes,
   humanizeError,
+  launchToken,
+  recordMyTx,
   submitJoke,
   type Joke,
   type TxProgress,
 } from '../lib/genlayer'
 import { CONTRACT_CONFIGURED } from '../lib/config'
+import { navigate } from '../lib/router'
 import type { WalletState } from './WalletBar'
 import TxStatus from './TxStatus'
 
@@ -85,6 +88,9 @@ export default function SubmitJoke({
   const [lastHash, setLastHash] = useState('')
   const [usedSymbols, setUsedSymbols] = useState<Set<string>>(new Set())
   const [touched, setTouched] = useState({ joke: false, name: false, symbol: false })
+  const [launching, setLaunching] = useState(false)
+  const [launchProgress, setLaunchProgress] = useState<TxProgress | null>(null)
+  const [launchError, setLaunchError] = useState('')
 
   // Symbols already taken on-chain (case-insensitive).
   useEffect(() => {
@@ -158,6 +164,13 @@ export default function SubmitJoke({
       )
       setLastHash(hash)
       setResult(joke)
+      recordMyTx({
+        jokeId: joke.id,
+        kind: 'submit',
+        hash,
+        at: Date.now(),
+        detail: `Submitted "${joke.text.slice(0, 60)}${joke.text.length > 60 ? '…' : ''}" ($${symbolUpper}) — ${joke.verdict}`,
+      })
       onSubmitted(joke)
       setJokeText('')
       setTokenName('')
@@ -175,6 +188,32 @@ export default function SubmitJoke({
       setProgress(null)
     } finally {
       setBusy(false)
+    }
+  }
+
+  // Approval is NOT a launch: launching is a separate transaction
+  // (about 37 seconds to finalize). Offer it right here so nobody
+  // walks away thinking an APPROVED joke is already tradable.
+  const launchResult = async () => {
+    if (!wallet || !result || launching) return
+    setLaunching(true)
+    setLaunchError('')
+    try {
+      const { hash } = await launchToken(wallet, result.id, setLaunchProgress)
+      recordMyTx({
+        jokeId: result.id,
+        kind: 'launch',
+        hash,
+        at: Date.now(),
+        detail: `Launched $${result.symbol} — token is now tradable`,
+      })
+      setResult({ ...result, launched: true })
+      onSubmitted(result)
+    } catch (e) {
+      setLaunchError(humanizeError(e))
+      setLaunchProgress(null)
+    } finally {
+      setLaunching(false)
     }
   }
 
@@ -329,6 +368,47 @@ export default function SubmitJoke({
                 ? 'Rejected — the judge said no. Try a funnier one.'
                 : 'Verdict pending — refresh the board in a moment.'}
           </p>
+          {result.verdict.toUpperCase() === 'APPROVED' && !result.launched && (
+            <div className="launch-notice" role="note">
+              <strong>Approved — but not launched yet.</strong> Launching is a{' '}
+              <em>separate transaction</em> (about 37 seconds to finalize).
+              Until it lands, ${result.symbol} cannot be bought or sold.
+              <div className="launch-notice-actions">
+                <button
+                  className="btn btn-primary"
+                  onClick={() => void launchResult()}
+                  disabled={!wallet || launching}
+                >
+                  {launching ? 'Launching…' : '🚀 Launch token now'}
+                </button>
+                <button
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => navigate(`/joke/${result.id}`)}
+                >
+                  View details →
+                </button>
+              </div>
+              {launchError && <p className="field-error">{launchError}</p>}
+              {launchProgress && launchProgress.phase !== 'confirmed' && (
+                <p className="muted small">
+                  {launchProgress.phase === 'waiting-validators'
+                    ? 'Waiting for validators — this takes about 37 seconds…'
+                    : launchProgress.note}
+                </p>
+              )}
+            </div>
+          )}
+          {result.verdict.toUpperCase() === 'APPROVED' && result.launched && (
+            <p className="muted">
+              Launched —{' '}
+              <button
+                className="btn btn-ghost btn-sm"
+                onClick={() => navigate(`/joke/${result.id}`)}
+              >
+                View ${result.symbol} details →
+              </button>
+            </p>
+          )}
           {lastHash && (
             <p className="muted small">Submission tx: {lastHash.slice(0, 12)}…</p>
           )}

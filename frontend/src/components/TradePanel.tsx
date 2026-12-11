@@ -8,16 +8,20 @@ import {
   formatGen,
   formatTokenCount,
   humanizeError,
+  maxSellable,
   parseGen,
   parseTokenCount,
   quoteBuy,
   quoteSell,
+  recordMyTx,
   sellTokens,
   type Joke,
   type TokenInfo,
   type TxProgress,
 } from '../lib/genlayer'
+import { navigate } from '../lib/router'
 import type { WalletState } from './WalletBar'
+import TokenCombobox from './TokenCombobox'
 import TxStatus from './TxStatus'
 
 const BUY_CHIPS = ['0.01', '0.1', '1']
@@ -159,22 +163,12 @@ export default function TradePanel({
         {launched.length > 0 && (
           <label className="field">
             <span>Token</span>
-            <select
-              value=""
-              onChange={(e) => {
-                const found = launched.find((j) => String(j.id) === e.target.value)
-                if (found) onSelectJoke(found)
-              }}
-            >
-              <option value="" disabled>
-                Pick a launched token…
-              </option>
-              {launched.map((j) => (
-                <option key={j.id} value={j.id}>
-                  ${j.symbol || j.name} — {j.name}
-                </option>
-              ))}
-            </select>
+            <TokenCombobox
+              tokens={launched}
+              selectedId={null}
+              onSelect={onSelectJoke}
+              placeholder={`Search ${launched.length} launched token${launched.length === 1 ? '' : 's'}…`}
+            />
           </label>
         )}
         <CurveInfo />
@@ -194,6 +188,18 @@ export default function TradePanel({
   let amountWarning = ''
   let quoteOut: string | null = null
   let impactLine = ''
+  // Partial-sell stranding (verified on-chain, $GASLIT): the first
+  // partial sell takes more than its share of the reserve, so the
+  // REMAINDER may become unsellable. Computed only when the sell is
+  // otherwise valid and your balance is known.
+  let partialSell: {
+    selling: bigint
+    balance: bigint
+    remaining: bigint
+    maxStillSellable: bigint
+    stranded: bigint
+    reserveAfter: bigint
+  } | null = null
   if (amount.trim() !== '' && token) {
     if (side === 'buy') {
       let genWei: bigint | null = null
@@ -248,6 +254,20 @@ export default function TradePanel({
                 ? Number(((q.priceBefore - q.priceAfter) * 10_000n) / q.priceBefore) / 100
                 : 0
             impactLine = `Price ${formatGen(q.priceBefore)} → ${formatGen(q.priceAfter)} GEN per token after this sell (−${pct.toFixed(2)}%). The refund uses the post-burn price, so it is slightly less per token than the current spot price.`
+            // Partial sell? Work out what happens to the REMAINDER.
+            if (wallet && myBalance !== null && tokens < myBalance) {
+              const remaining = myBalance - tokens
+              const reserveAfter = reserve - q.refund
+              const maxStill = maxSellable(supply - tokens, reserveAfter, remaining)
+              partialSell = {
+                selling: tokens,
+                balance: myBalance,
+                remaining,
+                maxStillSellable: maxStill,
+                stranded: remaining - maxStill,
+                reserveAfter,
+              }
+            }
           }
         }
       }
@@ -265,10 +285,28 @@ export default function TradePanel({
     setProgress(null)
     try {
       if (side === 'buy') {
-        await buyTokens(wallet, joke.id, parseGen(buyAmount), setProgress)
+        const genWei = parseGen(buyAmount)
+        const q = quoteBuy(genWei, supply)
+        const { hash } = await buyTokens(wallet, joke.id, genWei, setProgress)
+        recordMyTx({
+          jokeId: joke.id,
+          kind: 'buy',
+          hash,
+          at: Date.now(),
+          detail: `Bought ${formatTokenCount(q.tokens)} $${joke.symbol} for ${formatGen(genWei)} GEN`,
+        })
       } else {
         // Tokens are plain integer counts — never 18-decimal scaled.
-        await sellTokens(wallet, joke.id, parseTokenCount(sellAmount) ?? 0n, setProgress)
+        const tokens = parseTokenCount(sellAmount) ?? 0n
+        const q = quoteSell(tokens, supply)
+        const { hash } = await sellTokens(wallet, joke.id, tokens, setProgress)
+        recordMyTx({
+          jokeId: joke.id,
+          kind: 'sell',
+          hash,
+          at: Date.now(),
+          detail: `Sold ${formatTokenCount(tokens)} $${joke.symbol} for ${formatGen(q.refund)} GEN`,
+        })
       }
       const [b, g, t] = await Promise.all([
         fetchBalance(wallet.address, joke.id),
@@ -303,24 +341,26 @@ export default function TradePanel({
       <p className="joke-text small-quote">“{joke.text}”</p>
       <label className="field field--inline">
         <span>Token</span>
-        <select
-          value={String(joke.id)}
-          onChange={(e) => {
-            const found = launched.find((j) => String(j.id) === e.target.value)
-            if (found) onSelectJoke(found)
-          }}
+        <TokenCombobox
+          tokens={launched.length > 0 ? launched : [joke]}
+          selectedId={joke.id}
+          onSelect={onSelectJoke}
           disabled={busy}
-        >
-          {launched.length === 0 && (
-            <option value={String(joke.id)}>${joke.symbol || joke.name}</option>
-          )}
-          {launched.map((j) => (
-            <option key={j.id} value={j.id}>
-              ${j.symbol || j.name} — {j.name}
-            </option>
-          ))}
-        </select>
+        />
       </label>
+      <p className="muted small">
+        <a
+          href={`/joke/${joke.id}`}
+          onClick={(e) => {
+            e.preventDefault()
+            navigate(`/joke/${joke.id}`)
+          }}
+        >
+          View ${joke.symbol} details →
+        </a>
+        {' · '}scores, judge&apos;s reason, curve chart, market cap, your
+        transactions.
+      </p>
       {loading || !token ? (
         <div className="trade-skeleton" aria-label="Loading live curve data">
           <div className="skeleton-line skeleton-line--wide" />
@@ -391,8 +431,18 @@ export default function TradePanel({
               </button>
             ))
           : SELL_PCTS.map((p) => (
-              <button key={p} className="chip" onClick={() => sellPct(p)} disabled={busy || myBalance === null}>
-                {p}%
+              <button
+                key={p}
+                className="chip"
+                onClick={() => sellPct(p)}
+                disabled={busy || myBalance === null}
+                title={
+                  p < 100
+                    ? `${p}% of your balance — a partial sell can strand the rest; the warning below shows by how much.`
+                    : 'Sell your whole balance in one transaction — the only way to exit completely.'
+                }
+              >
+                {p === 100 ? '100% (sell all)' : `${p}%`}
               </button>
             ))}
       </div>
@@ -406,10 +456,55 @@ export default function TradePanel({
         {amountWarning && <span className="quote-warn">{amountWarning}</span>}
         {impactLine && !amountError && <span className="muted small">{impactLine}</span>}
         <span className="muted small">
-          Estimate from the contract's exact curve math — the contract credits
+          Estimate from the contract&apos;s exact curve math — the contract credits
           the exact amount. No slippage setting: writes carry exact amounts.
         </span>
       </div>
+      {side === 'sell' && partialSell && (
+        <div className="partial-warn" role="alert">
+          <strong>⚠️ Partial sell — the rest may get stranded.</strong>
+          <p>
+            Selling {formatTokenCount(partialSell.selling)} of your{' '}
+            {formatTokenCount(partialSell.balance)} ${joke.symbol} leaves{' '}
+            {formatTokenCount(partialSell.remaining)} tokens.
+            {partialSell.stranded > 0n ? (
+              <>
+                {' '}After this sell, only{' '}
+                {formatTokenCount(partialSell.maxStillSellable)} of those{' '}
+                {formatTokenCount(partialSell.remaining)} can still be sold
+                (reserve left: {formatGen(partialSell.reserveAfter)} GEN) —{' '}
+                <strong>
+                  {formatTokenCount(partialSell.stranded)} would be stranded
+                </strong>{' '}
+                until a new buyer adds reserve. This is how $GASLIT stranded
+                50,000 tokens on-chain.
+              </>
+            ) : (
+              <>
+                {' '}After this sell the remaining{' '}
+                {formatTokenCount(partialSell.remaining)} stay fully sellable
+                against the {formatGen(partialSell.reserveAfter)} GEN reserve
+                left.
+              </>
+            )}{' '}
+            Selling 100% at once is the only way to exit completely.
+          </p>
+          <button
+            className="btn btn-ghost btn-sm"
+            onClick={() => setSellAmount(partialSell.balance.toString())}
+            disabled={busy}
+          >
+            Sell all {formatTokenCount(partialSell.balance)} instead
+          </button>
+        </div>
+      )}
+      {side === 'sell' && !wallet && (
+        <p className="muted small">
+          Selling part of a position can strand the remainder — connect your
+          wallet and this panel will compute exactly how much of what is
+          left can still be sold.
+        </p>
+      )}
       {!wallet && <p className="warn">Connect your wallet to trade.</p>}
       <button
         className="btn btn-primary btn-lg"
@@ -448,6 +543,24 @@ function CurveInfo() {
         token at the pre-trade price, so the price only moves for the <em>next</em> buyer.
         A sell of T tokens refunds <code>T × price(supply − T)</code> — the price
         after your burn, slightly less per token than the spot price.
+      </p>
+      <p>
+        <strong>No intra-trade slippage on buys:</strong> a buy of any size
+        executes entirely at the pre-trade price. There is no slippage
+        setting — writes carry exact amounts, and the higher price applies
+        to the next buyer, not to your tokens.
+      </p>
+      <p>
+        <strong>Partial sells can strand tokens.</strong> Buys charge the
+        pre-trade price for all tokens, so the reserve always lags the
+        curve value of the outstanding supply — the first partial seller
+        takes more than their share. Selling 50,000 of 100,000 $GASLIT
+        refunded 0.0525 GEN (more than half the 0.1 GEN reserve), and the
+        remaining 50,000 could not be sold at all (tested on-chain — the
+        contract rejects a refund bigger than the reserve). Selling 100%
+        at once refunds exactly. This is a property of the contract&apos;s
+        curve, not a display bug — the panel above computes the maximum
+        still sellable before you confirm a partial sell.
       </p>
       <p>
         The <strong>reserve</strong> is all the GEN buyers paid in, minus all the GEN

@@ -57,6 +57,8 @@ export interface Joke {
   text: string
   name: string
   symbol: string
+  /** Submitter address (0x…), stored on-chain by submit_joke. */
+  submitter: string
   funniness: number | null
   originality: number | null
   appropriateness: boolean | null
@@ -79,6 +81,7 @@ export const ZERO_JOKE: Joke = {
   text: '',
   name: '',
   symbol: '',
+  submitter: '',
   funniness: null,
   originality: null,
   appropriateness: null,
@@ -229,6 +232,7 @@ export function normalizeJoke(raw: unknown, id: number): Joke {
     text: toStr(pick(o, 'text', 'joke_text', 'joke')),
     name: toStr(pick(o, 'name', 'token_name')),
     symbol: toStr(pick(o, 'symbol', 'token_symbol')),
+    submitter: toStr(pick(o, 'submitter', 'sender', 'author')),
     funniness: toNum(pick(o, 'funniness', 'funny_score', 'humor')),
     originality: toNum(pick(o, 'originality', 'originality_score')),
     appropriateness: toBool(
@@ -775,6 +779,104 @@ export function quoteSell(
     return { refund: 0n, priceBefore, priceAfter: priceBefore }
   const priceAfter = priceAt(supply - tokenAmount)
   return { refund: tokenAmount * priceAfter, priceBefore, priceAfter }
+}
+
+/** Integer square root (floor) for bigints — Newton's method. */
+export function bigintSqrt(n: bigint): bigint {
+  if (n < 0n) throw new Error('sqrt of a negative number')
+  if (n < 2n) return n
+  let x = n
+  let y = (x + 1n) / 2n
+  while (y < x) {
+    x = y
+    y = (x + n / x) / 2n
+  }
+  return x
+}
+
+/**
+ * Largest sell amount T (0 <= T <= min(balance, supply)) whose refund
+ * the reserve can actually pay: refund(T) = T * priceAt(supply - T).
+ *
+ * Writing A = priceAt(supply) (the current spot price), refund(T) =
+ * A*T - K*T^2 — a concave quadratic. Solving A*T - K*T^2 = reserve
+ * gives T = (A - sqrt(A^2 - 4*K*reserve)) / (2K) (the smaller root:
+ * the most you can sell before the refund climbs past the reserve).
+ * If the discriminant is <= 0 the refund never exceeds the reserve,
+ * so the whole balance is sellable.
+ *
+ * Why this matters — the curve is insolvent for partial sells (verified
+ * on-chain 2026-12-11, $GASLIT): buys charge price(supply_before) for
+ * ALL tokens, so the reserve always lags the curve value of the
+ * outstanding supply, and the first partial seller takes more than
+ * their share. Selling 50,000 of 100,000 $GASLIT refunded 0.0525 GEN
+ * (more than half the 0.1 GEN reserve); the remaining 50,000 would
+ * refund 0.05 GEN against a 0.0475 GEN reserve, and the contract
+ * rejects that sell. This is a CONTRACT design flaw, not a UI bug —
+ * the UI can only compute and warn. Sell 100% at once refunds exactly
+ * (the contract invariant holds when nobody has taken an early cut).
+ */
+export function maxSellable(
+  supply: bigint,
+  reserve: bigint,
+  balance: bigint,
+): bigint {
+  const cap = balance < supply ? balance : supply
+  if (cap <= 0n) return 0n
+  const A = priceAt(supply)
+  const disc = A * A - 4n * CURVE_K * reserve
+  if (disc <= 0n) return cap
+  const t = (A - bigintSqrt(disc)) / (2n * CURVE_K)
+  if (t < 0n) return 0n
+  return t > cap ? cap : t
+}
+
+// ---------------------------------------------------------------------------
+// Local transaction log — "my transactions" for the detail view.
+//
+// The contract stores NO tx hashes and NO timestamps, so the only
+// on-chain history is what the contract state itself shows. Transactions
+// made from THIS browser are recorded in localStorage (hash, kind, time,
+// a short human label) and shown on the detail page as "Your
+// transactions". They are local-only: another browser never sees them,
+// and clearing browser data clears them. Full on-chain trade history
+// and holder lists need an event indexer, which does not exist.
+// ---------------------------------------------------------------------------
+
+export interface MyTx {
+  jokeId: number
+  kind: 'submit' | 'launch' | 'buy' | 'sell'
+  hash: string
+  at: number
+  detail: string
+}
+
+const MY_TX_KEY = 'jokes-launchpad:my-txs'
+const MY_TX_MAX = 200
+
+export function recordMyTx(tx: MyTx): void {
+  try {
+    const raw = window.localStorage.getItem(MY_TX_KEY)
+    const list: MyTx[] = raw ? (JSON.parse(raw) as MyTx[]) : []
+    const next = [tx, ...list.filter((t) => t.hash !== tx.hash)].slice(0, MY_TX_MAX)
+    window.localStorage.setItem(MY_TX_KEY, JSON.stringify(next))
+  } catch {
+    /* storage unavailable — the log just won't persist */
+  }
+}
+
+export function getMyTxs(jokeId?: number): MyTx[] {
+  try {
+    const raw = window.localStorage.getItem(MY_TX_KEY)
+    if (!raw) return []
+    const list = JSON.parse(raw) as MyTx[]
+    const all = Array.isArray(list) ? list : []
+    return jokeId === undefined
+      ? all
+      : all.filter((t) => t.jokeId === jokeId)
+  } catch {
+    return []
+  }
 }
 
 /** One short human line for a raw SDK/wallet error. Raw text goes in Details. */
