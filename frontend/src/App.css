@@ -1563,10 +1563,6 @@ select:disabled {
   color: var(--link);
 }
 
-.faq-links {
-  margin-top: 18px;
-}
-
 .detail-sub {
   display: block;
   font-weight: 400;

@@ -1,4 +1,4 @@
-import { CONTRACT_ADDRESS, STUDIO_URL, explorerAddress } from '../lib/config'
+import { STUDIO_URL } from '../lib/config'
 
 /**
  * Static FAQ — every answer is a verified fact from the contract source
@@ -176,28 +176,6 @@ export default function Faq() {
           </details>
         ))}
       </div>
-      <p className="muted small faq-links">
-        Source code:{' '}
-        <a
-          href="https://github.com/koplokoplokoplo/jokes-launchpad"
-          target="_blank"
-          rel="noreferrer"
-        >
-          github.com/koplokoplokoplo/jokes-launchpad
-        </a>
-        {' · '}Contract:{' '}
-        {CONTRACT_ADDRESS ? (
-          <a href={explorerAddress(CONTRACT_ADDRESS)} target="_blank" rel="noreferrer">
-            {CONTRACT_ADDRESS}
-          </a>
-        ) : (
-          'not deployed yet'
-        )}
-        {' · '}
-        <a href="https://docs.genlayer.com" target="_blank" rel="noreferrer">
-          GenLayer docs
-        </a>
-      </p>
     </section>
   )
 }

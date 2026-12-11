@@ -218,6 +218,14 @@ export default function App() {
             <a href="https://docs.genlayer.com" target="_blank" rel="noreferrer">
               GenLayer docs
             </a>
+            {' · '}
+            <a
+              href="https://github.com/koplokoplokoplo/jokes-launchpad"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Source code
+            </a>
           </p>
           <p className="muted">
             v1 contract{' '}
@@ -271,6 +279,14 @@ export default function App() {
             ·{' '}
             <a href="https://docs.genlayer.com" target="_blank" rel="noreferrer">
               GenLayer docs
+            </a>
+            {' · '}
+            <a
+              href="https://github.com/koplokoplokoplo/jokes-launchpad"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Source code
             </a>
           </p>
           <p className="muted">
@@ -429,6 +445,14 @@ export default function App() {
           ·{' '}
           <a href="https://docs.genlayer.com" target="_blank" rel="noreferrer">
             GenLayer docs
+          </a>
+          {' · '}
+          <a
+            href="https://github.com/koplokoplokoplo/jokes-launchpad"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Source code
           </a>
         </p>
         <p className="muted">
