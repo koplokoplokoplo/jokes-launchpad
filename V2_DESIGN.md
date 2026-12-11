@@ -7,10 +7,10 @@ Frontend points at v2 (Vercel env `VITE_CONTRACT_ADDRESS` updated).
 Bang reversed his 19:15 WIB "UI warnings only" call at 19:17 WIB
 ("Buat v2 kontrak, curve diperbaiki") — this is the build he ordered.
 
-**Decision needed from Bang (still open):** which jokes, if any, are
-worth re-submitting on v2 (joke ids restart at 0; re-running the judge
-costs ~55 s + ~0.1 GEN fee each and scores may differ)? The v1 $GASLIT
-rescue was cancelled by Bang at 21:50 WIB — the 50,000 can stay lost.
+**Decided by Bang 2026-12-11 21:53 WIB ("lupain aja, buat token2 baru
+baru dulu"):** do NOT re-submit the old v1 jokes to v2. v2 starts fresh
+with new jokes only. The v1 $GASLIT rescue was cancelled by Bang at
+21:50 WIB — the 50,000 can stay lost.
 
 ## Why this was on the table
 
@@ -157,4 +157,6 @@ then cancelled it at 21:50 WIB.
 
 ## What I need from Bang
 
-1. **Which jokes to re-submit on v2, if any** (or start fresh)?
+Nothing open on Jokes — v2 is live, the rescue is cancelled, and the
+old jokes stay on v1 by his decision. New jokes on v2 whenever he
+wants them.
