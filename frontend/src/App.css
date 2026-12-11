@@ -90,6 +90,11 @@
   background: var(--surface-2);
 }
 
+.topnav a.active {
+  color: var(--text);
+  background: var(--surface-2);
+}
+
 /* ---------- Slim banner ---------- */
 
 .slim-banner {
@@ -320,6 +325,12 @@
      ~225px on mobile — measured, not guessed. Generous on purpose:
      a little extra space beats a heading hidden under the header. */
   scroll-margin-top: 200px;
+}
+
+/* One button, one page: a section that opens a page gets breathing room
+   under the slim banner (the hero already brings its own top margin). */
+main > .panel:first-child {
+  margin-top: 24px;
 }
 
 @media (max-width: 640px) {

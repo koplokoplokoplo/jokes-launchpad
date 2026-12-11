@@ -133,7 +133,7 @@ export default function TradePanel({
     }
   }, [joke, wallet])
 
-  // No token selected (e.g. reloaded on /#trade): restore the last
+  // No token selected (e.g. reloaded on /trade): restore the last
   // traded token from localStorage once the launched list is known.
   useEffect(() => {
     if (joke || restoredRef.current || launched.length === 0) return

@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 
 /**
- * Minimal client-side routing for the detail pages (no router dep).
+ * Minimal client-side routing (no router dep): one button, one page.
  *
  * The app is one HTML file (vercel.json rewrites every path to
- * index.html), so a detail URL like /joke/9 loads the app and the
+ * index.html), so a URL like /trade or /joke/9 loads the app and the
  * route is read from window.location.pathname. navigate() pushes a
  * history entry without a reload and fires a popstate event so the
  * route state updates; the back/forward buttons work via the native
@@ -13,12 +13,18 @@ import { useEffect, useMemo, useState } from 'react'
 
 export type Route =
   | { name: 'home' }
+  | { name: 'submit' }
+  | { name: 'trade' }
+  | { name: 'faq' }
   | { name: 'joke'; id: number }
   | { name: 'rescue-v1' }
   | { name: 'not-found' }
 
 export function parseRoute(pathname: string): Route {
   if (pathname === '/' || pathname === '/index.html') return { name: 'home' }
+  if (pathname === '/submit' || pathname === '/submit/') return { name: 'submit' }
+  if (pathname === '/trade' || pathname === '/trade/') return { name: 'trade' }
+  if (pathname === '/faq' || pathname === '/faq/') return { name: 'faq' }
   if (pathname === '/rescue-v1' || pathname === '/rescue-v1/') return { name: 'rescue-v1' }
   // Any /joke/<segment> is a detail route — a non-numeric segment
   // (e.g. /joke/abc) yields id NaN, which JokeDetail renders as
@@ -42,7 +48,8 @@ export function useRoute(): Route {
   // Memoized: parseRoute returns a fresh object every call, and a new
   // object identity re-ran the hash-scroll effect in App on EVERY
   // re-render — picking a token in the trade panel yanked the page
-  // back to #submit. The route only changes when the path changes.
+  // back to the top on a route change. The route only changes when
+  // the path changes.
   return useMemo(() => parseRoute(path), [path])
 }
 

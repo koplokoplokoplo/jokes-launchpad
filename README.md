@@ -437,6 +437,24 @@ Two modes, both sign with the user's own wallet — the app holds no keys:
 
 Get test GEN in [GenLayer Studio](https://studio.genlayer.com).
 
+### Pages
+
+One button, one page — the nav is real routes, not anchors on a long
+scroll (changed 2026-12-12; legacy `/#submit` etc. links redirect to
+the matching route):
+
+- `/` — Board: hero + joke board. Clicking a joke opens the Trade page
+  with that token armed.
+- `/submit` — Submit a joke (draft survives page switches: it is saved
+  to localStorage until successfully submitted).
+- `/trade` — Trade panel + your portfolio.
+- `/faq` — FAQ.
+- `/joke/:id` — one joke's detail + trade. `/rescue-v1` — the unused
+  v1 rescue page.
+
+Header and footer stay on every page; the active nav item is
+highlighted. Back/forward work via the browser history.
+
 ### Transaction lifecycle
 
 Every write estimates consensus fees first
