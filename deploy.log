@@ -1,3 +1,0 @@
-contract bytes: 15597
-schema ok, methods: buy,get_balance,get_joke,get_joke_count,get_jokes,get_token,launch_token,sell,submit_joke
-feeValue: 100000000000010352

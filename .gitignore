@@ -3,3 +3,9 @@ dist/
 .DS_Store
 frontend/.env
 frontend/.env.local
+
+# Run artifacts (tx hashes, deploy logs, fee noise) — all recorded in
+# CONTRACT.md / V2_DESIGN.md / QA_V2_TEST_REPORT.md, never commit again
+/*.log
+/*.hash
+/*.err
