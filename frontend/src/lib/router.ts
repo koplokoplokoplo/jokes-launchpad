@@ -11,10 +11,15 @@ import { useEffect, useState } from 'react'
  * popstate event.
  */
 
-export type Route = { name: 'home' } | { name: 'joke'; id: number } | { name: 'not-found' }
+export type Route =
+  | { name: 'home' }
+  | { name: 'joke'; id: number }
+  | { name: 'rescue-v1' }
+  | { name: 'not-found' }
 
 export function parseRoute(pathname: string): Route {
   if (pathname === '/' || pathname === '/index.html') return { name: 'home' }
+  if (pathname === '/rescue-v1' || pathname === '/rescue-v1/') return { name: 'rescue-v1' }
   const m = pathname.match(/^\/joke\/(\d+)\/?$/)
   if (m) return { name: 'joke', id: Number(m[1]) }
   return { name: 'not-found' }

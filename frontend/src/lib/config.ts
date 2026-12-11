@@ -29,3 +29,18 @@ export function explorerAddress(address: string): string {
 
 /** GEN and the joke tokens are both treated as 18-decimal units. */
 export const GEN_DECIMALS = 18
+
+/**
+ * The superseded v1 contract (integrated-curve v2 is the live one).
+ * The v1 curve is insolvent for partial sells, which stranded 50,000
+ * $GASLIT in the holder's wallet — the /rescue-v1 page sells exactly
+ * that position back against the reserve topped up by a 0.003 GEN buy
+ * (see V2_DESIGN.md). Nothing else in the app talks to v1.
+ */
+export const V1_CONTRACT_ADDRESS =
+  '0x8F60d40f0FCBFd5225b03fF554b907CF25a47b5d' as const
+/** v1 joke id of $GASLIT ("Finalized Arguments"). */
+export const V1_RESCUE_JOKE_ID = 9
+/** Wallet that holds the stranded 50,000 v1 $GASLIT (Bang's Rabby). */
+export const V1_RESCUE_HOLDER =
+  '0xEd1095302c055d43741f1e791cd4d3f7f9Ca772C' as const

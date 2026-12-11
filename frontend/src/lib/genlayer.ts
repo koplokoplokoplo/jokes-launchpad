@@ -275,15 +275,26 @@ async function read(
   functionName: string,
   args: unknown[] = [],
 ): Promise<unknown> {
+  return readAt(requireContract(), functionName, args)
+}
+
+/**
+ * Read a view from ANY contract address. The v1 rescue page
+ * (/rescue-v1) reads the superseded v1 contract (0x8F60…), which the
+ * main flows never touch — hence the address parameter instead of
+ * requireContract(). JSON-string views are parsed exactly like read().
+ */
+export async function readAt(
+  address: `0x${string}`,
+  functionName: string,
+  args: unknown[] = [],
+): Promise<unknown> {
   const client = getReadClient()
   const out = (await client.readContract({
-    address: requireContract(),
+    address,
     functionName,
     args: args as never,
   })) as unknown
-  // The contract's views return canonical JSON *strings* (get_joke /
-  // get_jokes / get_token), not raw dicts — parse them here so every
-  // caller works with plain objects/arrays. Non-JSON strings pass through.
   if (typeof out === 'string') {
     const t = out.trim()
     if (t.startsWith('{') || t.startsWith('[')) {
@@ -295,6 +306,28 @@ async function read(
     }
   }
   return out
+}
+
+/** get_token(jokeId) from any contract address (v1 rescue page). */
+export async function fetchTokenAt(
+  address: `0x${string}`,
+  jokeId: number,
+): Promise<TokenInfo> {
+  return normalizeToken(await readAt(address, 'get_token', [jokeId]))
+}
+
+/** get_balance(user, jokeId) from any contract address (v1 rescue page). */
+export async function fetchBalanceAt(
+  address: `0x${string}`,
+  user: Address,
+  jokeId: number,
+): Promise<bigint> {
+  return toBig(
+    await readAt(address, 'get_balance', [
+      new CalldataAddress(hexToBytes(user)),
+      jokeId,
+    ]),
+  )
 }
 
 /** All jokes, newest first. Probes get_jokes(), falls back to count + get_joke(i). */
@@ -417,14 +450,16 @@ async function estimateFeesFor(
   functionName: string,
   args: unknown[],
   value?: bigint,
+  address?: `0x${string}`,
 ) {
+  const target = address ?? requireContract()
   // Per-write estimate is the recommended route; the generic estimate
   // with 3 initial validators is the proven fallback (Portal math:
   // feeValue ~100000000000010352).
   try {
     return await client.estimateTransactionFeesForWrite({
       account: sdkAccount(w) as never,
-      address: requireContract(),
+      address: target,
       functionName,
       args: args as never,
       ...(value !== undefined ? { value } : {}),
@@ -459,19 +494,31 @@ export async function writeAndFinalize(
   w: WriteAccount,
   functionName: string,
   args: unknown[],
-  opts: { value?: bigint; onProgress?: (p: TxProgress) => void } = {},
+  opts: {
+    value?: bigint
+    onProgress?: (p: TxProgress) => void
+    /**
+     * Override the target contract. Default is the configured (v2)
+     * contract; the v1 rescue page passes the v1 address here so the
+     * same fee estimation + decision-wait lifecycle is reused instead
+     * of being duplicated for one page.
+     */
+    address?: `0x${string}`
+  } = {},
 ): Promise<WriteResult> {
   const client = getWriteClient(w)
+  const target = opts.address ?? requireContract()
   const fees = await estimateFeesFor(
     client,
     w,
     functionName,
     args,
     opts.value,
+    target,
   )
   const hash = (await client.writeContract({
     account: sdkAccount(w) as never,
-    address: requireContract(),
+    address: target,
     functionName,
     args: args as never,
     ...(opts.value !== undefined ? { value: opts.value } : {}),

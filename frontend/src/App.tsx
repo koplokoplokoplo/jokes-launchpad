@@ -3,6 +3,7 @@ import WalletBar, { type WalletState } from './components/WalletBar'
 import SubmitJoke from './components/SubmitJoke'
 import JokeBoard from './components/JokeBoard'
 import JokeDetail from './components/JokeDetail'
+import RescueV1 from './components/RescueV1'
 import Faq from './components/Faq'
 import TradePanel from './components/TradePanel'
 import type { Joke } from './lib/genlayer'
@@ -77,6 +78,55 @@ export default function App() {
   // index.html so this renders instead of Vercel's bare 404.)
   if (route.name === 'not-found') {
     return <NotFound />
+  }
+
+  // One-off page that sells the 50,000 $GASLIT stranded on the v1
+  // contract. It talks only to v1; the board below runs on v2.
+  if (route.name === 'rescue-v1') {
+    return (
+      <div className="app">
+        <header className="topbar">
+          <div className="brand">
+            <span className="brand-mark">😂</span>
+            <span className="brand-name">Jokes Launchpad</span>
+            <span className="chain-badge">Studionet · {CHAIN_ID}</span>
+          </div>
+          <nav className="topnav">
+            <a href="/">Board</a>
+            <a href="/#submit">Submit a joke</a>
+            <a href="/#trade">Trade</a>
+            <a href="/#faq">FAQ</a>
+          </nav>
+          <WalletBar
+            wallet={wallet}
+            onConnect={setWallet}
+            onDisconnect={() => setWallet(null)}
+          />
+        </header>
+
+        <RescueV1 wallet={wallet} />
+
+        <footer className="footer">
+          <p>
+            Jokes Launchpad · GenLayer Studionet (chain {CHAIN_ID}) ·{' '}
+            <a href={STUDIO_URL} target="_blank" rel="noreferrer">
+              GenLayer Studio
+            </a>{' '}
+            ·{' '}
+            <a href="https://docs.genlayer.com" target="_blank" rel="noreferrer">
+              GenLayer docs
+            </a>
+          </p>
+          <p className="muted">
+            v1 contract{' '}
+            <a href={explorerAddress('0x8F60d40f0FCBFd5225b03fF554b907CF25a47b5d')} target="_blank" rel="noreferrer">
+              0x8F60d40f0FCBFd5225b03fF554b907CF25a47b5d
+            </a>{' '}
+            <CopyButton text="0x8F60d40f0FCBFd5225b03fF554b907CF25a47b5d" label="Copy" />
+          </p>
+        </footer>
+      </div>
+    )
   }
 
   if (route.name === 'joke') {
