@@ -315,17 +315,58 @@ export default function WalletBar({
         {discovering ? 'Looking for wallets…' : busy ? 'Working…' : 'Connect wallet'}
       </button>
       <div className="wallet-minis">
-        <button className="wallet-mini" onClick={addNetwork} disabled={busy}>
-          Add Studionet to wallet
+        <button
+          type="button"
+          className="wallet-icon-btn"
+          onClick={addNetwork}
+          disabled={busy}
+          aria-label="Add Studionet to wallet"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            width="16"
+            height="16"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="12" r="10" />
+            <line x1="12" y1="8" x2="12" y2="16" />
+            <line x1="8" y1="12" x2="16" y2="12" />
+          </svg>
+          <span className="wallet-tip" aria-hidden="true">
+            Add Studionet to wallet
+          </span>
         </button>
         <button
-          className="wallet-mini"
+          type="button"
+          className="wallet-icon-btn"
           onClick={() => {
             setShowPicker(false)
             setShowLocalKey(!showLocalKey)
           }}
+          aria-label={showLocalKey ? 'Hide local-key connect' : 'Or connect with a testnet key'}
+          aria-expanded={showLocalKey}
         >
-          {showLocalKey ? 'Hide local-key connect' : 'Or connect with a testnet key'}
+          <svg
+            viewBox="0 0 24 24"
+            width="16"
+            height="16"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4" />
+          </svg>
+          <span className="wallet-tip" aria-hidden="true">
+            {showLocalKey ? 'Hide local-key connect' : 'Or connect with a testnet key'}
+          </span>
         </button>
       </div>
       {showPicker &&
