@@ -139,6 +139,15 @@
   cursor: not-allowed;
 }
 
+/* A disabled primary button must READ as disabled, not as a slightly
+   faded call to action — translucent aqua still looks tappable. */
+.btn-primary:disabled {
+  background: var(--surface-3);
+  border-color: var(--border);
+  color: var(--muted);
+  opacity: 1;
+}
+
 .btn-primary {
   background: var(--aqua);
   border-color: transparent;
@@ -457,6 +466,14 @@ select:disabled {
 
 .skeleton-line--wide {
   width: 70%;
+}
+
+/* Detail-page loading skeleton: bare sibling lines had no gap and
+   read as one overlapping bar. */
+.detail-skeleton {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
 }
 
 .skeleton-line--short {
@@ -1243,6 +1260,18 @@ select:disabled {
 .launch-notice {
   background: rgba(251, 191, 36, 0.07);
   border: 1px solid rgba(251, 191, 36, 0.32);
+  border-radius: 14px;
+  padding: 16px 18px;
+  margin: 16px 0;
+  font-size: 0.94rem;
+  line-height: 1.6;
+}
+
+/* Rejected jokes can never launch — the notice says which bar was
+   missed, in red rather than the amber "not launched yet" tone. */
+.rejected-notice {
+  background: rgba(239, 68, 68, 0.07);
+  border: 1px solid rgba(239, 68, 68, 0.32);
   border-radius: 14px;
   padding: 16px 18px;
   margin: 16px 0;

@@ -57,6 +57,7 @@ export default function WalletBar({
   const [showPicker, setShowPicker] = useState(false)
   const [showLocalKey, setShowLocalKey] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [discovering, setDiscovering] = useState(false)
   const [error, setError] = useState('')
   const [gen, setGen] = useState<bigint | null>(null)
   const [keyInput, setKeyInput] = useState('')
@@ -156,16 +157,22 @@ export default function WalletBar({
 
   const openPicker = async () => {
     setError('')
-    setBusy(true)
+    // Discovery gets its own flag: while it runs, the other buttons
+    // (notably "Add Studionet to wallet") stay usable. And the picker
+    // only opens when a wallet was actually found — with no wallet the
+    // old code left an empty dialog with just a Cancel button floating
+    // on screen; now the plain-language error below is all that shows.
+    setDiscovering(true)
     const found = await discoverWallets()
     setDiscovered(found)
-    setShowPicker(true)
-    setBusy(false)
+    setDiscovering(false)
     if (found.length === 0) {
       setError(
         'No browser wallet found. Install MetaMask or Rabby, or use a local testnet key below.',
       )
+      return
     }
+    setShowPicker(true)
   }
 
   const pick = async (w: DiscoveredWallet) => {
@@ -286,8 +293,8 @@ export default function WalletBar({
 
   return (
     <div className="walletbar">
-      <button className="btn btn-primary" onClick={openPicker} disabled={busy}>
-        {busy ? 'Looking for wallets…' : 'Connect wallet'}
+      <button className="btn btn-primary" onClick={openPicker} disabled={discovering || busy}>
+        {discovering ? 'Looking for wallets…' : busy ? 'Working…' : 'Connect wallet'}
       </button>
       <button className="btn btn-ghost btn-sm" onClick={addNetwork} disabled={busy}>
         Add Studionet to wallet

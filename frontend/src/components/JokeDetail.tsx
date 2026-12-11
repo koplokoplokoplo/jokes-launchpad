@@ -2,7 +2,9 @@ import { useCallback, useEffect, useState } from 'react'
 import {
   fetchBalance,
   fetchJoke,
+  fetchJokeCount,
   fetchToken,
+  failedRules,
   formatGen,
   formatTokenCount,
   getMyTxs,
@@ -53,16 +55,32 @@ export default function JokeDetail({
   const [loading, setLoading] = useState(true)
   const [notFound, setNotFound] = useState(false)
   const [error, setError] = useState('')
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null)
   const [launching, setLaunching] = useState(false)
   const [progress, setProgress] = useState<TxProgress | null>(null)
   const [txError, setTxError] = useState('')
   const [txErrorDetail, setTxErrorDetail] = useState('')
 
   const load = useCallback(async () => {
+    // A non-numeric or negative id (/joke/abc, /joke/-1) is not a joke
+    // at all — say so directly instead of attempting a contract read.
+    if (!Number.isInteger(id) || id < 0) {
+      setNotFound(true)
+      setLoading(false)
+      return
+    }
     setLoading(true)
     setError('')
     setNotFound(false)
     try {
+      // Check the count FIRST: an id past the end (/joke/999) is a
+      // certain "not found" however the SDK phrases a revert, and a
+      // read failure must never be reported as a transaction error.
+      const count = await fetchJokeCount()
+      if (id >= count) {
+        setNotFound(true)
+        return
+      }
       const [j, t] = await Promise.all([fetchJoke(id), fetchToken(id)])
       // get_joke reverts for a missing id, but a zeroed record is the
       // same signal if the read path ever returns one.
@@ -71,6 +89,7 @@ export default function JokeDetail({
       } else {
         setJoke(j)
         setToken(t)
+        setUpdatedAt(new Date())
         if (wallet) {
           setMyBalance(await fetchBalance(wallet.address, id).catch(() => null))
         }
@@ -80,10 +99,12 @@ export default function JokeDetail({
       if (/no such joke|not found|revert/i.test(msg)) {
         setNotFound(true)
       } else {
+        // A read is not a transaction — never show the tx-failure text
+        // (or its "Details" control, which does not exist here).
         setError(
           /failed to fetch|network|timeout|timed out/i.test(msg)
             ? 'Could not reach the Studionet RPC — the joke did not load. Check your connection and try again.'
-            : humanizeError(e),
+            : 'Could not load this joke from the contract. Try refreshing the page.',
         )
       }
     } finally {
@@ -134,9 +155,11 @@ export default function JokeDetail({
       <main>
         <section className="panel detail-panel">
           <p className="muted">Loading joke #{id} from the contract…</p>
-          <div className="skeleton-line skeleton-line--wide" />
-          <div className="skeleton-line" />
-          <div className="skeleton-line skeleton-line--short" />
+          <div className="detail-skeleton" aria-hidden="true">
+            <div className="skeleton-line skeleton-line--wide" />
+            <div className="skeleton-line" />
+            <div className="skeleton-line skeleton-line--short" />
+          </div>
         </section>
       </main>
     )
@@ -147,9 +170,12 @@ export default function JokeDetail({
       <main>
         <section className="panel detail-panel not-found">
           <p className="big-emoji">😂</p>
-          <h1>No joke #{id}.</h1>
+          <h1>Joke not found.</h1>
           <p className="muted">
-            {error || 'There is no joke with this number on the contract yet.'}
+            {error ||
+              (Number.isInteger(id)
+                ? `There is no joke #${id} on the contract yet — the board only goes up to the latest submission.`
+                : 'That joke number does not exist. Joke numbers are whole numbers starting at 0.')}
           </p>
           <a className="btn btn-primary" href="/" onClick={backToBoard}>
             Back to the board
@@ -164,6 +190,8 @@ export default function JokeDetail({
   const price = token?.price ?? joke.price
   const marketCap = supply * price
   const approved = joke.verdict.toUpperCase() === 'APPROVED'
+  const rejected = joke.verdict.toUpperCase() === 'REJECTED'
+  const failed = failedRules(joke)
   const myTxs = getMyTxs(joke.id)
 
   return (
@@ -212,6 +240,16 @@ export default function JokeDetail({
         </div>
         {joke.reason && (
           <blockquote className="judge-reason">Judge: “{joke.reason}”</blockquote>
+        )}
+
+        {rejected && (
+          <div className="rejected-notice" role="note">
+            <strong>Rejected — this joke can never launch a token.</strong>{' '}
+            {failed.length > 0
+              ? `It missed the bar: ${failed.join('; ')}.`
+              : 'It did not pass the judge.'}{' '}
+            A rejected joke stays rejected; submit a different joke instead.
+          </div>
         )}
 
         {approved && !joke.launched && (
@@ -306,13 +344,27 @@ export default function JokeDetail({
             </dd>
           </div>
         </dl>
+        {updatedAt && (
+          <p className="muted small">
+            Live from the contract · last updated{' '}
+            {updatedAt.toLocaleString('en-US', {
+              month: 'short',
+              day: 'numeric',
+              year: 'numeric',
+              hour: 'numeric',
+              minute: '2-digit',
+              second: '2-digit',
+              timeZoneName: 'short',
+            })}
+          </p>
+        )}
         <p className="muted small">
           No submission date is shown because the contract does not store
           timestamps — only the joke, the verdict, and the submitter address.
         </p>
 
         {joke.launched && <CurveChart supply={supply} price={price} symbol={joke.symbol} />}
-        {!joke.launched && (
+        {!joke.launched && !rejected && (
           <div className="curve-info">
             <h3>The curve it will trade on</h3>
             <p>
@@ -451,9 +503,23 @@ function CurveChart({
         <text x={pad.l + innerW} y={H - 8} fill="var(--muted)" fontSize="11" textAnchor="end">
           {formatTokenCount(maxSupply)}
         </text>
-        <text x={Math.min(cx + 10, pad.l + innerW - 120)} y={Math.max(cy - 10, pad.t + 12)} fill="var(--text)" fontSize="12" fontWeight="700">
-          You are here: {formatTokenCount(supply)} @ {formatGen(price)} GEN
-        </text>
+        {/* "You are here" label, two short lines so it never runs past
+            the right edge: right of the dot on the left half of the
+            chart, left of the dot (right-anchored) on the right half.
+            The old single-line label was clipped at supply 95,445
+            ("You are here: 95,445 @ 0.00…" cut off). */}
+        {(() => {
+          const rightSide = cx <= pad.l + innerW / 2
+          const lx = rightSide ? cx + 10 : cx - 10
+          const anchor = rightSide ? 'start' : 'end'
+          const ly = Math.max(cy - 24, pad.t + 12)
+          return (
+            <text x={lx} y={ly} fill="var(--text)" fontSize="12" fontWeight="700" textAnchor={anchor}>
+              <tspan x={lx} dy="0">You are here</tspan>
+              <tspan x={lx} dy="14">{formatTokenCount(supply)} @ {formatGen(price)} GEN</tspan>
+            </text>
+          )
+        })()}
       </svg>
       <p className="muted small">
         The curve itself — price at each supply level — not a price

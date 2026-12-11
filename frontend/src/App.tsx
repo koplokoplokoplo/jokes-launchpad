@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import WalletBar, { type WalletState } from './components/WalletBar'
 import SubmitJoke from './components/SubmitJoke'
 import JokeBoard from './components/JokeBoard'
@@ -36,6 +36,41 @@ function CopyButton({ text, label }: { text: string; label?: string }) {
   )
 }
 
+/**
+ * Scroll to a home-page section by id. Plain <a href="#faq"> links
+ * do nothing when the hash is already #faq (no hashchange fires, the
+ * browser does not re-scroll) and a direct load of /#faq lands at the
+ * top because the app renders after the browser's first scroll attempt.
+ * This handler always scrolls, and keeps the URL hash in sync via
+ * replaceState (which fires no hashchange, so no loop).
+ */
+function scrollToSection(id: string) {
+  document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' })
+  try {
+    window.history.replaceState(null, '', `#${id}`)
+  } catch {
+    /* ignore */
+  }
+}
+
+function anchorClick(id: string) {
+  return (e: React.MouseEvent) => {
+    e.preventDefault()
+    scrollToSection(id)
+  }
+}
+
+/**
+ * Section link from a detail page: navigate home first (the section
+ * only exists there), then the route effect above scrolls to it.
+ */
+function homeSectionClick(id: string) {
+  return (e: React.MouseEvent) => {
+    e.preventDefault()
+    navigate(`/#${id}`)
+  }
+}
+
 function NotFound() {
   return (
     <div className="app">
@@ -63,6 +98,26 @@ export default function App() {
   const route = useRoute()
 
   const bump = () => setRefreshKey((k) => k + 1)
+
+  // Direct load of /#faq, /#submit, /#trade or /#board must land on
+  // that section, not the top of the page. The browser's own anchor
+  // scroll runs before this app renders, so do it again once the route
+  // renders (and on every hash change, e.g. back/forward through hashes).
+  useEffect(() => {
+    const scroll = () => {
+      const hash = window.location.hash.replace(/^#/, '')
+      if (!hash) return
+      // One retry: the section element exists on first render, but a
+      // late render (or a slow first paint) must not leave the user
+      // stranded at the top.
+      const tryScroll = () => document.getElementById(hash)?.scrollIntoView()
+      tryScroll()
+      window.setTimeout(tryScroll, 150)
+    }
+    scroll()
+    window.addEventListener('hashchange', scroll)
+    return () => window.removeEventListener('hashchange', scroll)
+  }, [route])
 
   // Selecting a token on a detail page moves to THAT token's detail
   // page; on the home page it just arms the trade panel.
@@ -93,9 +148,9 @@ export default function App() {
           </div>
           <nav className="topnav">
             <a href="/">Board</a>
-            <a href="/#submit">Submit a joke</a>
-            <a href="/#trade">Trade</a>
-            <a href="/#faq">FAQ</a>
+            <a href="/#submit" onClick={homeSectionClick('submit')}>Submit a joke</a>
+            <a href="/#trade" onClick={homeSectionClick('trade')}>Trade</a>
+            <a href="/#faq" onClick={homeSectionClick('faq')}>FAQ</a>
           </nav>
           <WalletBar
             wallet={wallet}
@@ -140,9 +195,9 @@ export default function App() {
           </div>
           <nav className="topnav">
             <a href="/">Board</a>
-            <a href="/#submit">Submit a joke</a>
-            <a href="/#trade">Trade</a>
-            <a href="/#faq">FAQ</a>
+            <a href="/#submit" onClick={homeSectionClick('submit')}>Submit a joke</a>
+            <a href="/#trade" onClick={homeSectionClick('trade')}>Trade</a>
+            <a href="/#faq" onClick={homeSectionClick('faq')}>FAQ</a>
           </nav>
           <WalletBar
             wallet={wallet}
@@ -197,10 +252,10 @@ export default function App() {
           <span className="chain-badge">Studionet · {CHAIN_ID}</span>
         </div>
         <nav className="topnav">
-          <a href="#board">Board</a>
-          <a href="#submit">Submit a joke</a>
-          <a href="#trade">Trade</a>
-          <a href="#faq">FAQ</a>
+          <a href="#board" onClick={anchorClick('board')}>Board</a>
+          <a href="#submit" onClick={anchorClick('submit')}>Submit a joke</a>
+          <a href="#trade" onClick={anchorClick('trade')}>Trade</a>
+          <a href="#faq" onClick={anchorClick('faq')}>FAQ</a>
         </nav>
         <WalletBar
           wallet={wallet}
@@ -243,10 +298,10 @@ export default function App() {
               stays a joke.
             </p>
             <div className="hero-actions">
-              <a className="btn btn-primary" href="#submit">
+              <a className="btn btn-primary" href="#submit" onClick={anchorClick('submit')}>
                 Submit a joke
               </a>
-              <a className="btn btn-ghost" href="#board">
+              <a className="btn btn-ghost" href="#board" onClick={anchorClick('board')}>
                 See the board
               </a>
             </div>

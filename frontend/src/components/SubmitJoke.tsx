@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import {
   fetchJokes,
+  failedRules,
   humanizeError,
   launchToken,
   recordMyTx,
@@ -80,6 +81,12 @@ export default function SubmitJoke({
   const [jokeText, setJokeText] = useState(() => loadDraft().joke)
   const [tokenName, setTokenName] = useState(() => loadDraft().name)
   const [tokenSymbol, setTokenSymbol] = useState(() => loadDraft().symbol)
+  // A draft restored from a previous visit is announced, with a way to
+  // clear it — the old code silently kept the text with no indication.
+  const [draftRestored, setDraftRestored] = useState(() => {
+    const d = loadDraft()
+    return d.joke !== '' || d.name !== '' || d.symbol !== ''
+  })
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState<TxProgress | null>(null)
   const [error, setError] = useState('')
@@ -144,6 +151,20 @@ export default function SubmitJoke({
             : ''
 
   const valid = !jokeErr && !nameErr && !symbolErr
+  const anyTouched = touched.joke || touched.name || touched.symbol
+
+  const clearDraft = () => {
+    setJokeText('')
+    setTokenName('')
+    setTokenSymbol('')
+    setTouched({ joke: false, name: false, symbol: false })
+    setDraftRestored(false)
+    try {
+      window.localStorage.removeItem(DRAFT_KEY)
+    } catch {
+      /* ignore */
+    }
+  }
 
   const submit = async () => {
     // Show every inline error instead of silently doing nothing.
@@ -176,6 +197,7 @@ export default function SubmitJoke({
       setTokenName('')
       setTokenSymbol('')
       setTouched({ joke: false, name: false, symbol: false })
+      setDraftRestored(false)
       try {
         window.localStorage.removeItem(DRAFT_KEY)
       } catch {
@@ -259,6 +281,14 @@ export default function SubmitJoke({
           Studionet.
         </p>
       )}
+      {draftRestored && (jokeText !== '' || tokenName !== '' || tokenSymbol !== '') && (
+        <p className="muted small">
+          Draft restored from your last visit.{' '}
+          <button className="btn btn-ghost btn-sm" onClick={clearDraft} type="button">
+            Clear draft
+          </button>
+        </p>
+      )}
       <label className="field">
         <span>Your joke</span>
         <textarea
@@ -320,7 +350,15 @@ export default function SubmitJoke({
         className="btn btn-primary btn-lg"
         onClick={() => void submit()}
         disabled={!wallet || busy || !CONTRACT_CONFIGURED}
-        title={!valid ? 'Fix the errors above first' : undefined}
+        title={
+          !wallet
+            ? 'Connect your wallet first'
+            : !valid
+              ? anyTouched
+                ? 'Fix the errors above first'
+                : 'Fill in the joke, token name, and symbol first'
+              : undefined
+        }
       >
         {busy ? 'Submitting — waiting for the judge…' : 'Submit joke for judging'}
       </button>
@@ -365,7 +403,7 @@ export default function SubmitJoke({
             {result.verdict.toUpperCase() === 'APPROVED'
               ? 'Approved — this joke can launch its token from the board below.'
               : result.verdict.toUpperCase() === 'REJECTED'
-                ? 'Rejected — the judge said no. Try a funnier one.'
+                ? `Rejected — the judge said no. ${failedRules(result).length > 0 ? `It missed the bar: ${failedRules(result).join('; ')}.` : ''} Try a funnier one.`
                 : 'Verdict pending — refresh the board in a moment.'}
           </p>
           {result.verdict.toUpperCase() === 'APPROVED' && !result.launched && (

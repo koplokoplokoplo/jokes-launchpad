@@ -124,7 +124,10 @@ export default function JokeBoard({
       if (verdictFilter === 'rejected' && j.verdict.toUpperCase() !== 'REJECTED') return false
       if (verdictFilter === 'launched' && !j.launched) return false
       if (q) {
-        const hay = `${j.text} ${j.name} ${j.symbol}`.toLowerCase()
+        // Search covers the joke text, name, and symbol — plus the
+        // judge's reason and the submitter address, which are the two
+        // fields a reader actually remembers a joke by.
+        const hay = `${j.text} ${j.name} ${j.symbol} ${j.reason} ${j.submitter}`.toLowerCase()
         if (!hay.includes(q)) return false
       }
       return true
@@ -138,7 +141,7 @@ export default function JokeBoard({
       <div className="board-head">
         <h2>The board</h2>
         <div className="board-stats">
-          <span><strong>{loaded ? jokes.length : '…'}</strong> jokes</span>
+          <span><strong>{loaded ? jokes.length : '…'}</strong> {loaded && jokes.length === 1 ? 'joke' : 'jokes'}</span>
           <span><strong>{loaded ? approved : '…'}</strong> approved</span>
           <span><strong>{loaded ? launched : '…'}</strong> launched</span>
         </div>
@@ -280,6 +283,10 @@ export default function JokeBoard({
                 <strong>
                   {j.launched ? `${formatTokenCount(j.supply)} $${j.symbol || j.name}` : '—'}
                 </strong>
+              </span>
+              <span>
+                Reserve:{' '}
+                <strong>{j.launched ? `${formatGen(j.reserve)} GEN` : '—'}</strong>
               </span>
             </div>
             {j.verdict.toUpperCase() === 'APPROVED' && !j.launched && (

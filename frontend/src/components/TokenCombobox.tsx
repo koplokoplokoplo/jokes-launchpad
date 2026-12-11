@@ -74,6 +74,13 @@ export default function TokenCombobox({
     onSelect(j)
   }
 
+  // Back to the selected token's label. A search that matched nothing
+  // (or was abandoned with Escape/blur) must not linger in the field
+  // pretending to be a filter — the selection never changed.
+  const revertQuery = () => {
+    setQuery(selected ? `$${selected.symbol} — ${selected.name}` : '')
+  }
+
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'ArrowDown') {
       e.preventDefault()
@@ -90,14 +97,21 @@ export default function TokenCombobox({
       if (open && filtered[active]) choose(filtered[active])
     } else if (e.key === 'Escape') {
       setOpen(false)
+      revertQuery()
       inputRef.current?.blur()
     }
   }
 
   return (
     <div className="combobox" onBlur={(e) => {
-      // Close when focus leaves the whole combobox (input or list).
-      if (!e.currentTarget.contains(e.relatedTarget as Node)) setOpen(false)
+      // Close when focus leaves the whole combobox (input or list),
+      // and drop an unpicked search at the same time. A row pick runs
+      // on mousedown before this blur fires, so choose() has already
+      // set the label and the revert below is a no-op in that case.
+      if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+        setOpen(false)
+        revertQuery()
+      }
     }}>
       <input
         ref={inputRef}

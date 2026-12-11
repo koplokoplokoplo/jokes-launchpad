@@ -20,7 +20,10 @@ export type Route =
 export function parseRoute(pathname: string): Route {
   if (pathname === '/' || pathname === '/index.html') return { name: 'home' }
   if (pathname === '/rescue-v1' || pathname === '/rescue-v1/') return { name: 'rescue-v1' }
-  const m = pathname.match(/^\/joke\/(\d+)\/?$/)
+  // Any /joke/<segment> is a detail route — a non-numeric segment
+  // (e.g. /joke/abc) yields id NaN, which JokeDetail renders as
+  // "Joke not found" instead of the generic 404 page.
+  const m = pathname.match(/^\/joke\/([^/]+)\/?$/)
   if (m) return { name: 'joke', id: Number(m[1]) }
   return { name: 'not-found' }
 }

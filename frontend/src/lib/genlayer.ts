@@ -67,6 +67,8 @@ export interface Joke {
   launched: boolean
   supply: bigint
   price: bigint
+  /** GEN reserve, from get_joke/get_jokes (live — buy/sell update the record). */
+  reserve: bigint
 }
 
 export interface TokenInfo {
@@ -90,6 +92,7 @@ export const ZERO_JOKE: Joke = {
   launched: false,
   supply: 0n,
   price: 0n,
+  reserve: 0n,
 }
 
 // ---------------------------------------------------------------------------
@@ -243,7 +246,27 @@ export function normalizeJoke(raw: unknown, id: number): Joke {
     launched: toBool(pick(o, 'launched', 'is_launched')) ?? false,
     supply: toBig(pick(o, 'supply', 'total_supply')),
     price: toBig(pick(o, 'price', 'current_price')),
+    reserve: toBig(pick(o, 'reserve', 'gen_reserve')),
   }
+}
+
+/**
+ * Which of the three judge rules a joke failed, in plain words.
+ * Empty for APPROVED/PENDING jokes and for unscored ones. Used by the
+ * detail page and the submit result so a REJECTED joke says exactly
+ * which bar it missed ("Funny 6/10 is below the required 7/10") instead
+ * of sounding like a launch that is merely pending.
+ */
+export function failedRules(joke: Joke): string[] {
+  if (joke.verdict.toUpperCase() !== 'REJECTED') return []
+  const out: string[] = []
+  if (joke.funniness !== null && joke.funniness < 7)
+    out.push(`Funny ${joke.funniness}/10 is below the required 7/10`)
+  if (joke.originality !== null && joke.originality < 5)
+    out.push(`Originality ${joke.originality}/10 is below the required 5/10`)
+  if (joke.appropriateness === false)
+    out.push('Appropriateness did not pass')
+  return out
 }
 
 export function normalizeToken(raw: unknown): TokenInfo {
@@ -957,7 +980,7 @@ export function humanizeError(e: unknown): string {
     return 'The Jokes contract is not deployed yet — check back once the address is wired in.'
   if (/UNDETERMINED|undetermined/i.test(msg))
     return 'Validators could not decide this transaction. It may need an appeal or a retry.'
-  return 'Transaction failed. Tap Details below for the full error.'
+  return 'Transaction failed — please try again.'
 }
 
 export { CHAIN_ID }

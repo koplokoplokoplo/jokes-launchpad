@@ -67,6 +67,7 @@ export default function TradePanel({
   const [myBalance, setMyBalance] = useState<bigint | null>(null)
   const [genBalance, setGenBalance] = useState<bigint | null>(null)
   const [loading, setLoading] = useState(false)
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null)
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState<TxProgress | null>(null)
   const [error, setError] = useState('')
@@ -99,6 +100,7 @@ export default function TradePanel({
         if (cancelled) return
         setToken(t)
         setLaunched(list)
+        setUpdatedAt(new Date())
         if (wallet) {
           const [b, g] = await Promise.all([
             fetchBalance(wallet.address, joke.id),
@@ -116,7 +118,11 @@ export default function TradePanel({
       }
     }
     void load()
-    const t = window.setInterval(() => void load(), 20_000)
+    // Same 30 s cadence as the board: the two panels read on different
+    // cycles by design, and each now stamps its own "last updated" so
+    // a transient mismatch reads as what it is — two reads taken at
+    // different seconds — instead of contradictory numbers.
+    const t = window.setInterval(() => void load(), 30_000)
     return () => {
       cancelled = true
       window.clearInterval(t)
@@ -367,6 +373,20 @@ export default function TradePanel({
           </span>
         </div>
       )}
+      {updatedAt && (
+        <p className="muted small">
+          Live from the contract · last updated{' '}
+          {updatedAt.toLocaleString('en-US', {
+            month: 'short',
+            day: 'numeric',
+            year: 'numeric',
+            hour: 'numeric',
+            minute: '2-digit',
+            second: '2-digit',
+            timeZoneName: 'short',
+          })}
+        </p>
+      )}
       <div className="side-toggle" role="tablist" aria-label="Buy or sell">
         <button
           className={side === 'buy' ? 'side-toggle-btn side-toggle-btn--on' : 'side-toggle-btn'}
@@ -386,7 +406,10 @@ export default function TradePanel({
         <input
           inputMode="decimal"
           value={amount}
-          onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ''))}
+          // No silent sanitizing: the raw text goes to the validators
+          // below, so "-5" or "abc" produce an error message instead of
+          // quietly becoming "5" or an empty field.
+          onChange={(e) => setAmount(e.target.value)}
           placeholder={side === 'buy' ? '0.1' : '10'}
           disabled={busy}
         />
