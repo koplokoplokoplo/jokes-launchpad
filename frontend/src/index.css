@@ -1,21 +1,41 @@
+/* Jokes Launchpad — Across-inspired design tokens.
+   Across (across.to) identity: near-black canvas, hairline borders,
+   flat aqua accent, Inter type, generous whitespace. The joke content
+   stays playful; the chrome is clean and professional. */
 :root {
-  --bg: #0f0a1e;
-  --surface: #1a1230;
-  --surface-2: #221741;
-  --text: #f4f1ff;
-  --muted: #b3a8d6;
-  --border: #3a2d63;
-  --purple: #7c3aed;
-  --purple-2: #a855f7;
-  --lime: #d9f99d;
-  --lime-dim: #a3e635;
+  color-scheme: dark;
+
+  --bg: #0a0a0b;
+  --surface: #131316;
+  --surface-2: #1a1a1f;
+  --surface-3: #222228;
+  --text: #fafafa;
+  --muted: #a1a1aa;
+  --border: #232329;
+  --border-strong: #34343c;
+
+  --aqua: #00d9c0;
+  --aqua-bright: #2ee6cf;
+  --aqua-deep: #00a88f;
+  --aqua-tint: rgba(0, 217, 192, 0.12);
+  --aqua-ink: #052e28;
+
+  /* Legacy aliases — kept so existing component styles keep working. */
+  --lime: #00d9c0;
+  --lime-dim: #00b39c;
+  --purple: #00d9c0;
+  --purple-2: #2ee6cf;
   --red: #f87171;
   --amber: #fbbf24;
-  --ring-track: #3a2d63;
+  --ring-track: #26262c;
 }
 
 * {
   box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
 }
 
 body {
@@ -23,16 +43,30 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family:
+    'Inter',
     system-ui,
     -apple-system,
     'Segoe UI',
     Roboto,
     sans-serif;
-  line-height: 1.5;
+  font-size: 16px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: rgba(0, 217, 192, 0.28);
+  color: #fff;
 }
 
 a {
-  color: var(--lime);
+  color: var(--aqua);
+  text-decoration: none;
+}
+
+a:hover {
+  color: var(--aqua-bright);
 }
 
 button {
@@ -40,21 +74,48 @@ button {
   cursor: pointer;
 }
 
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--aqua);
+  outline-offset: 2px;
+}
+
 input,
 textarea {
   font: inherit;
   color: var(--text);
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 10px 12px;
+  background: #0f0f12;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  padding: 12px 14px;
   width: 100%;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: #63636d;
+}
+
+input:hover,
+textarea:hover {
+  border-color: #3d3d46;
 }
 
 input:focus,
 textarea:focus {
-  outline: 2px solid var(--purple-2);
-  outline-offset: 1px;
+  outline: none;
+  border-color: var(--aqua);
+  box-shadow: 0 0 0 3px rgba(0, 217, 192, 0.16);
+}
+
+input:disabled,
+textarea:disabled {
+  opacity: 0.55;
 }
 
 .muted {

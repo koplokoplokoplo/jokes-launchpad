@@ -7,7 +7,7 @@ import {
   formatGen,
   type WriteAccount,
 } from '../lib/genlayer'
-import { CHAIN_ID, STUDIO_URL, explorerAddress } from '../lib/config'
+import { STUDIO_URL, explorerAddress } from '../lib/config'
 import {
   connectBrowserWallet,
   discoverWallets,
@@ -343,7 +343,6 @@ export default function WalletBar({
       )}
       {error && <p className="field-error">{error}</p>}
       {networkMsg && <p className="muted">{networkMsg}</p>}
-      <span className="chain-badge">Studionet · {CHAIN_ID}</span>
     </div>
   )
 }
