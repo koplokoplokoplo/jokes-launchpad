@@ -662,7 +662,7 @@ Therapy $THER (REJECTED, Funny 3/10, Originality 2/10, tx
 
 On-chain flow works: connect Rabby, submit to on-chain verdict, buy $GASLIT
 0.01 GEN to "Transaction confirmed" (tx `0x8ac99c1a…c63df896`, 9,950 $GASLIT).
-6 UX findings — fixes in progress, see git log after this commit:
+6 UX findings — all fixed in commit `b3cba56`, verified live in a wallet-free browser check 2026-12-11 ~23:57 WIB (board load, hover text, disabled submit button, theme toggle + persistence, footer, token-selector modal all PASS; wallet picker with real wallets, confirmation amounts, and portfolio with actual holdings still need a wallet-connected test):
 
 1. Wallet picker floated (bottom-right, no backdrop, overlapping hero/judge
    card) instead of a centred modal; local-key panel stayed open at the same
