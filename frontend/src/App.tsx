@@ -7,12 +7,65 @@ import type { Joke } from './lib/genlayer'
 import { CHAIN_ID, CONTRACT_ADDRESS, CONTRACT_CONFIGURED, STUDIO_URL, explorerAddress } from './lib/config'
 import './App.css'
 
+function CopyButton({ text, label }: { text: string; label?: string }) {
+  const [copied, setCopied] = useState(false)
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text)
+    } catch {
+      // Clipboard API unavailable (old browser / non-secure context):
+      // fall back to selecting via a temporary textarea.
+      const ta = document.createElement('textarea')
+      ta.value = text
+      document.body.appendChild(ta)
+      ta.select()
+      document.execCommand('copy')
+      document.body.removeChild(ta)
+    }
+    setCopied(true)
+    window.setTimeout(() => setCopied(false), 2000)
+  }
+  return (
+    <button className="btn btn-ghost btn-sm copy-btn" onClick={() => void copy()} type="button">
+      {copied ? 'Copied ✓' : (label ?? 'Copy')}
+    </button>
+  )
+}
+
+function NotFound() {
+  return (
+    <div className="app">
+      <main>
+        <section className="panel not-found">
+          <p className="big-emoji">😂</p>
+          <h1>That page doesn&apos;t exist.</h1>
+          <p className="muted">
+            There&apos;s no joke at this address — just the one-page launchpad.
+            The board, the submit form, and trading all live on the home page.
+          </p>
+          <a className="btn btn-primary" href="/">
+            Back to Jokes Launchpad
+          </a>
+        </section>
+      </main>
+    </div>
+  )
+}
+
 export default function App() {
   const [wallet, setWallet] = useState<WalletState | null>(null)
   const [selected, setSelected] = useState<Joke | null>(null)
   const [refreshKey, setRefreshKey] = useState(0)
 
   const bump = () => setRefreshKey((k) => k + 1)
+
+  // Single-page app: any path other than / is a dead link, not a route.
+  // (vercel.json rewrites unknown paths to index.html so this renders
+  // instead of Vercel's bare 404.)
+  const path = window.location.pathname
+  if (path !== '/' && path !== '/index.html') {
+    return <NotFound />
+  }
 
   return (
     <div className="app">
@@ -42,6 +95,12 @@ export default function App() {
         <span className="slim-banner-item">
           <strong>Funny, or it doesn't launch.</strong> Every token passed an
           on-chain LLM funny-check before it could launch.
+        </span>
+        <span className="slim-banner-item">
+          Need test GEN?{' '}
+          <a href={STUDIO_URL} target="_blank" rel="noreferrer">
+            Get some in GenLayer Studio →
+          </a>
         </span>
       </div>
 
@@ -108,7 +167,8 @@ export default function App() {
                     Contract:{' '}
                     <a href={explorerAddress(CONTRACT_ADDRESS!)} target="_blank" rel="noreferrer">
                       {CONTRACT_ADDRESS!.slice(0, 10)}…{CONTRACT_ADDRESS!.slice(-8)}
-                    </a>
+                    </a>{' '}
+                    <CopyButton text={CONTRACT_ADDRESS!} label="Copy address" />
                   </>
                 ) : (
                   'Contract address pending — the board lights up once it is deployed.'
@@ -129,7 +189,7 @@ export default function App() {
           onLaunched={bump}
         />
         <SubmitJoke wallet={wallet} onSubmitted={() => bump()} />
-        <TradePanel wallet={wallet} joke={selected} onTraded={bump} />
+        <TradePanel wallet={wallet} joke={selected} onTraded={bump} onSelectJoke={setSelected} />
       </main>
 
       <footer className="footer">
@@ -149,7 +209,8 @@ export default function App() {
               Contract{' '}
               <a href={explorerAddress(CONTRACT_ADDRESS!)} target="_blank" rel="noreferrer">
                 {CONTRACT_ADDRESS}
-              </a>
+              </a>{' '}
+              <CopyButton text={CONTRACT_ADDRESS!} label="Copy" />
             </>
           ) : (
             'Contract not deployed yet — set VITE_CONTRACT_ADDRESS to wire it in.'

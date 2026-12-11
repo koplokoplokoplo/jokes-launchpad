@@ -290,7 +290,17 @@
   border-radius: 20px;
   padding: 28px;
   margin-bottom: 24px;
-  scroll-margin-top: 92px;
+  /* Must clear the sticky header, which is ~135px tall on desktop
+     (brand + nav on row 1, wallet buttons wrap to row 2) and up to
+     ~225px on mobile — measured, not guessed. Generous on purpose:
+     a little extra space beats a heading hidden under the header. */
+  scroll-margin-top: 200px;
+}
+
+@media (max-width: 640px) {
+  .panel {
+    scroll-margin-top: 300px;
+  }
 }
 
 .panel h2 {
@@ -342,6 +352,157 @@
 .field-error {
   color: var(--red);
   font-weight: 600;
+}
+
+.field-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: baseline;
+}
+
+.char-count {
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 400;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.char-count--over {
+  color: var(--red);
+  font-weight: 700;
+}
+
+.field--inline {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.field--inline > span:first-child {
+  flex-shrink: 0;
+}
+
+.field--inline select {
+  flex: 1;
+}
+
+select {
+  font: inherit;
+  color: var(--text);
+  background: #0f0f12;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  padding: 12px 14px;
+  width: 100%;
+}
+
+select:focus {
+  outline: none;
+  border-color: var(--aqua);
+  box-shadow: 0 0 0 3px rgba(0, 217, 192, 0.16);
+}
+
+select:disabled {
+  opacity: 0.55;
+}
+
+/* ---------- Approval rules ---------- */
+
+.rules-box {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 16px 18px;
+  margin: 16px 0;
+  font-size: 0.93rem;
+  line-height: 1.55;
+}
+
+.rules-box ul {
+  margin: 10px 0 6px;
+  padding-left: 20px;
+  display: grid;
+  gap: 6px;
+}
+
+.rules-box .muted {
+  margin: 8px 0 0;
+}
+
+/* ---------- Loading skeletons ---------- */
+
+@keyframes skeleton-shimmer {
+  0% {
+    background-position: -400px 0;
+  }
+  100% {
+    background-position: 400px 0;
+  }
+}
+
+.skeleton-line {
+  height: 14px;
+  border-radius: 7px;
+  background: linear-gradient(
+    90deg,
+    var(--surface-2) 25%,
+    var(--surface-3) 50%,
+    var(--surface-2) 75%
+  );
+  background-size: 800px 100%;
+  animation: skeleton-shimmer 1.4s infinite linear;
+}
+
+.skeleton-line--wide {
+  width: 70%;
+}
+
+.skeleton-line--short {
+  width: 40%;
+}
+
+.skeleton-card {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 20px;
+  display: grid;
+  gap: 12px;
+  align-content: start;
+}
+
+.board-skeleton {
+  display: grid;
+  gap: 16px;
+  margin-top: 20px;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+}
+
+.trade-skeleton {
+  display: grid;
+  gap: 10px;
+  margin: 10px 0;
+}
+
+/* ---------- Board filters ---------- */
+
+.board-filters {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 16px 0 4px;
+}
+
+.board-filters input[type='search'] {
+  flex: 1 1 240px;
+}
+
+.board-filters select {
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 150px;
 }
 
 .warn {
@@ -822,6 +983,66 @@
   color: var(--aqua);
   font-weight: 800;
   line-height: 1.2;
+}
+
+.quote-warn {
+  color: var(--amber);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+/* ---------- Curve explainer ---------- */
+
+.curve-info {
+  margin-top: 20px;
+  border-top: 1px solid var(--border);
+  padding-top: 18px;
+  font-size: 0.92rem;
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.curve-info h3 {
+  color: var(--text);
+  font-size: 1rem;
+  margin: 0 0 8px;
+  letter-spacing: -0.01em;
+}
+
+.curve-info p {
+  margin: 0 0 10px;
+}
+
+.curve-info code {
+  background: #0f0f12;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 1px 6px;
+  font-size: 0.86em;
+  color: var(--aqua-bright);
+}
+
+.curve-info strong {
+  color: var(--text);
+}
+
+/* ---------- 404 ---------- */
+
+.not-found {
+  text-align: center;
+  margin-top: 80px;
+  padding: 48px 28px;
+}
+
+.not-found h1 {
+  font-size: 1.8rem;
+  margin: 0 0 12px;
+  letter-spacing: -0.02em;
+}
+
+.not-found p {
+  margin: 0 auto 24px;
+  max-width: 52ch;
 }
 
 /* ---------- Tx status ---------- */

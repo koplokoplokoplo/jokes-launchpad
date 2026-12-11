@@ -42,7 +42,7 @@ import { studionet } from 'genlayer-js/chains'
 // the fallback for plain node scripts — see scripts/call.mjs).
 import { CalldataAddress } from 'genlayer-js/types'
 import type { Account, Address } from 'viem'
-import { formatUnits, hexToBytes, parseUnits } from 'viem'
+import { hexToBytes, parseUnits } from 'viem'
 import {
   CHAIN_ID,
   CONTRACT_ADDRESS,
@@ -301,6 +301,7 @@ export async function fetchJokes(): Promise<Joke[]> {
     if (Array.isArray(list)) {
       return list
         .map((raw, i) => normalizeJoke(raw, i))
+        .filter((j) => !isHiddenTestJoke(j))
         .sort((a, b) => b.id - a.id)
     }
   } catch {
@@ -312,7 +313,20 @@ export async function fetchJokes(): Promise<Joke[]> {
   for (let i = 0; i < count; i++) {
     jokes.push(normalizeJoke(await read('get_joke', [i]), i))
   }
-  return jokes.sort((a, b) => b.id - a.id)
+  return jokes
+    .filter((j) => !isHiddenTestJoke(j))
+    .sort((a, b) => b.id - a.id)
+}
+
+/**
+ * Test data that lives on-chain but must never render on the board:
+ * the "Restore Test" joke submitted while debugging the wallet wiring.
+ * On-chain state is untouched — this only filters the display.
+ */
+const HIDDEN_TEST_SYMBOLS = ['RST']
+
+export function isHiddenTestJoke(j: Joke): boolean {
+  return HIDDEN_TEST_SYMBOLS.includes(j.symbol.trim().toUpperCase())
 }
 
 export async function fetchJoke(id: number): Promise<Joke> {
@@ -656,43 +670,111 @@ export async function sellTokens(
 
 // ---------------------------------------------------------------------------
 // Formatting + quotes
+//
+// UNITS — the two numbers on this page are NOT the same kind of number:
+//   * GEN amounts are wei (18 decimals): 1 GEN = 10^18 wei.
+//   * Joke-token amounts are PLAIN integer counts: 1,499 tokens means
+//     supply = 1499, not 1499 * 10^18. The old code ran token counts
+//     through the 18-decimal formatter, so every supply showed "<0.0001"
+//     and every sell tried to sell amount * 10^18 tokens (always
+//     reverting "insufficient balance"). Token counts go through
+//     formatTokenCount / parseTokenCount, never through formatGen.
 // ---------------------------------------------------------------------------
 
+/** Bonding-curve constants, mirroring the contract (see CONTRACT.md). */
+export const CURVE_P0 = 10n ** 12n // 0.000001 GEN per token at supply 0
+export const CURVE_K = 1_000_000n // +0.000000000001 GEN per token of supply
+
+/** Marginal price in wei per token at a given supply: P0 + K * supply. */
+export function priceAt(supply: bigint): bigint {
+  return CURVE_P0 + CURVE_K * supply
+}
+
+/**
+ * Format a GEN amount (wei) exactly: up to 12 decimals, trailing zeros
+ * trimmed, thousands separators on the integer part. 12 decimals is
+ * exact for every price on this curve (P0 is 10^-6 GEN, K is 10^-12 GEN
+ * per token), so two different prices never collapse into one string.
+ * Never returns "<0.0001" — a real price is always shown.
+ */
 export function formatGen(wei: bigint): string {
-  const s = formatUnits(wei, GEN_DECIMALS)
-  const n = Number(s)
-  if (n === 0) return '0'
-  if (n < 0.0001) return '<0.0001'
-  return n.toLocaleString('en-US', { maximumFractionDigits: 6 })
+  const neg = wei < 0n
+  const abs = neg ? -wei : wei
+  const intPart = abs / 10n ** 18n
+  const fracPart = abs % 10n ** 18n
+  const intStr = intPart.toLocaleString('en-US')
+  if (fracPart === 0n) return `${neg ? '-' : ''}${intStr}`
+  // Exact 18-digit fraction, trimmed, capped at 12 decimals for display.
+  const fracStr = fracPart
+    .toString()
+    .padStart(18, '0')
+    .slice(0, 12)
+    .replace(/0+$/, '')
+  if (fracStr === '') return `${neg ? '-' : ''}${intStr}`
+  return `${neg ? '-' : ''}${intStr}.${fracStr}`
 }
 
-export function formatTokens(amount: bigint): string {
-  const s = formatUnits(amount, GEN_DECIMALS)
-  const n = Number(s)
-  if (n === 0) return '0'
-  if (n < 0.0001) return '<0.0001'
-  return n.toLocaleString('en-US', { maximumFractionDigits: 4 })
+/**
+ * Format a joke-token amount: a plain integer count with thousands
+ * separators, e.g. 1,499 — no decimal scaling, no unit confusion.
+ */
+export function formatTokenCount(amount: bigint): string {
+  return amount.toLocaleString('en-US')
 }
 
+/** Parse a GEN amount ("0.1" -> 10^17 wei). Throws on unparseable input. */
 export function parseGen(input: string): bigint {
   return parseUnits(input.trim() === '' ? '0' : input.trim(), GEN_DECIMALS)
 }
 
 /**
- * Quote preview from the live curve price. This is an estimate from the
- * current spot price — the exact amount is whatever the contract credits,
- * read back after the tx confirms. No slippage setting: GenLayer writes
- * carry exact amounts, not min-outs.
+ * Parse a joke-token amount. Tokens are whole units only — "1.5" is not
+ * a valid amount. Returns null for empty input, throws for anything
+ * else unparseable (letters, "1.2.3", negatives, decimals).
  */
-export function quoteBuy(genWei: bigint, priceWeiPerToken: bigint): bigint {
-  if (genWei <= 0n || priceWeiPerToken <= 0n) return 0n
-  // price is GEN (wei) per 1 token (18 decimals): tokens = gen / price.
-  return (genWei * 10n ** BigInt(GEN_DECIMALS)) / priceWeiPerToken
+export function parseTokenCount(input: string): bigint | null {
+  const t = input.trim()
+  if (t === '') return null
+  if (!/^\d+$/.test(t)) throw new Error('not a whole number of tokens')
+  return BigInt(t)
 }
 
-export function quoteSell(tokenAmount: bigint, priceWeiPerToken: bigint): bigint {
-  if (tokenAmount <= 0n || priceWeiPerToken <= 0n) return 0n
-  return (tokenAmount * priceWeiPerToken) / 10n ** BigInt(GEN_DECIMALS)
+/**
+ * Buy quote — the CONTRACT's exact math, not an idealized curve:
+ *   tokens = genWei // priceAt(supply_before)
+ * Every token in one buy executes at the marginal price quoted at the
+ * current supply (the contract does not integrate the curve), so the
+ * quote is exact for the tokens received — but the marginal price moves
+ * to priceAt(supply + tokens) right after, which the caller should show
+ * as price impact.
+ */
+export function quoteBuy(
+  genWei: bigint,
+  supply: bigint,
+): { tokens: bigint; priceBefore: bigint; priceAfter: bigint } {
+  const priceBefore = priceAt(supply)
+  if (genWei <= 0n || priceBefore <= 0n)
+    return { tokens: 0n, priceBefore, priceAfter: priceBefore }
+  const tokens = genWei / priceBefore
+  return { tokens, priceBefore, priceAfter: priceAt(supply + tokens) }
+}
+
+/**
+ * Sell quote — the CONTRACT's exact math:
+ *   refund = tokenAmount * priceAt(supply - tokenAmount)
+ * The price is taken AFTER the burn (supply falls, so the price falls),
+ * which is why a sell always pays slightly less per token than the
+ * current spot price. Callers must check tokenAmount <= supply first.
+ */
+export function quoteSell(
+  tokenAmount: bigint,
+  supply: bigint,
+): { refund: bigint; priceBefore: bigint; priceAfter: bigint } {
+  const priceBefore = priceAt(supply)
+  if (tokenAmount <= 0n || tokenAmount > supply)
+    return { refund: 0n, priceBefore, priceAfter: priceBefore }
+  const priceAfter = priceAt(supply - tokenAmount)
+  return { refund: tokenAmount * priceAfter, priceBefore, priceAfter }
 }
 
 /** One short human line for a raw SDK/wallet error. Raw text goes in Details. */

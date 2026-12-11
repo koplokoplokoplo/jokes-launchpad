@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
+  fetchJokes,
   humanizeError,
   submitJoke,
   type Joke,
@@ -31,11 +32,40 @@ export function VerdictBadge({ verdict }: { verdict: string }) {
   return <span className={`badge ${cls}`}>{v === '' ? 'PENDING' : v}</span>
 }
 
+// Contract limits (contracts/jokes_launchpad.py — submit_joke):
+// joke 1–2000 chars, token name 1–64, token symbol 1–12. The form
+// enforces exactly these — nothing is truncated silently.
+const JOKE_MIN = 10
+const JOKE_MAX = 2000
+const NAME_MAX = 64
+const SYMBOL_MAX = 12
+const SYMBOL_RE = /^[A-Za-z0-9]+$/
+const DRAFT_KEY = 'jokes-launchpad:submit-draft'
+
+function loadDraft(): { joke: string; name: string; symbol: string } {
+  try {
+    const raw = window.localStorage.getItem(DRAFT_KEY)
+    if (!raw) return { joke: '', name: '', symbol: '' }
+    const d = JSON.parse(raw) as Partial<Record<string, unknown>>
+    return {
+      joke: typeof d.joke === 'string' ? d.joke : '',
+      name: typeof d.name === 'string' ? d.name : '',
+      symbol: typeof d.symbol === 'string' ? d.symbol : '',
+    }
+  } catch {
+    return { joke: '', name: '', symbol: '' }
+  }
+}
+
 /**
  * Submit-a-joke form. After the tx finalizes, the LLM evaluation is read
  * back from the contract (the verdict is produced by the contract call
  * itself — nothing here is invented client-side) and shown with score
  * dials, the verdict badge, and the judge's reason quoted verbatim.
+ *
+ * Validation is inline and explicit: every rule has an error message,
+ * character counters show the contract's real limits, and over-limit
+ * input is flagged — never truncated silently.
  */
 export default function SubmitJoke({
   wallet,
@@ -44,22 +74,74 @@ export default function SubmitJoke({
   wallet: WalletState | null
   onSubmitted: (joke: Joke) => void
 }) {
-  const [jokeText, setJokeText] = useState('')
-  const [tokenName, setTokenName] = useState('')
-  const [tokenSymbol, setTokenSymbol] = useState('')
+  const [jokeText, setJokeText] = useState(() => loadDraft().joke)
+  const [tokenName, setTokenName] = useState(() => loadDraft().name)
+  const [tokenSymbol, setTokenSymbol] = useState(() => loadDraft().symbol)
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState<TxProgress | null>(null)
   const [error, setError] = useState('')
   const [errorDetail, setErrorDetail] = useState('')
   const [result, setResult] = useState<Joke | null>(null)
   const [lastHash, setLastHash] = useState('')
+  const [usedSymbols, setUsedSymbols] = useState<Set<string>>(new Set())
+  const [touched, setTouched] = useState({ joke: false, name: false, symbol: false })
 
-  const valid =
-    jokeText.trim().length >= 10 &&
-    tokenName.trim().length >= 1 &&
-    /^[A-Za-z0-9]{1,10}$/.test(tokenSymbol.trim())
+  // Symbols already taken on-chain (case-insensitive).
+  useEffect(() => {
+    let cancelled = false
+    void fetchJokes()
+      .then((js) => {
+        if (!cancelled) setUsedSymbols(new Set(js.map((j) => j.symbol.trim().toUpperCase())))
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  // Keep the draft across reloads until it is successfully submitted.
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        DRAFT_KEY,
+        JSON.stringify({ joke: jokeText, name: tokenName, symbol: tokenSymbol }),
+      )
+    } catch {
+      /* storage unavailable — draft just won't persist */
+    }
+  }, [jokeText, tokenName, tokenSymbol])
+
+  const jokeErr =
+    jokeText.trim().length === 0
+      ? 'Write a joke first.'
+      : jokeText.trim().length < JOKE_MIN
+        ? `Joke must be at least ${JOKE_MIN} characters (currently ${jokeText.trim().length}).`
+        : jokeText.length > JOKE_MAX
+          ? `Joke is too long — max ${JOKE_MAX} characters (currently ${jokeText.length}).`
+          : ''
+  const nameErr =
+    tokenName.trim().length === 0
+      ? 'Token name is required.'
+      : tokenName.length > NAME_MAX
+        ? `Token name is too long — max ${NAME_MAX} characters (currently ${tokenName.length}).`
+        : ''
+  const symbolUpper = tokenSymbol.trim().toUpperCase()
+  const symbolErr =
+    symbolUpper.length === 0
+      ? 'Token symbol is required.'
+      : symbolUpper.length > SYMBOL_MAX
+        ? `Symbol must be at most ${SYMBOL_MAX} characters (currently ${symbolUpper.length}).`
+        : !SYMBOL_RE.test(symbolUpper)
+          ? 'Symbols can only use letters and numbers — no spaces or punctuation.'
+          : usedSymbols.has(symbolUpper)
+            ? `Symbol $${symbolUpper} is already used by another joke — pick a different one.`
+            : ''
+
+  const valid = !jokeErr && !nameErr && !symbolErr
 
   const submit = async () => {
+    // Show every inline error instead of silently doing nothing.
+    setTouched({ joke: true, name: true, symbol: true })
     if (!wallet || !valid || busy) return
     setBusy(true)
     setError('')
@@ -71,7 +153,7 @@ export default function SubmitJoke({
         wallet,
         jokeText.trim(),
         tokenName.trim(),
-        tokenSymbol.trim().toUpperCase(),
+        symbolUpper,
         setProgress,
       )
       setLastHash(hash)
@@ -80,6 +162,13 @@ export default function SubmitJoke({
       setJokeText('')
       setTokenName('')
       setTokenSymbol('')
+      setTouched({ joke: false, name: false, symbol: false })
+      try {
+        window.localStorage.removeItem(DRAFT_KEY)
+      } catch {
+        /* ignore */
+      }
+      setUsedSymbols((prev) => new Set(prev).add(symbolUpper))
     } catch (e) {
       setError(humanizeError(e))
       setErrorDetail(e instanceof Error ? e.message : String(e))
@@ -98,6 +187,26 @@ export default function SubmitJoke({
         appropriateness — in the same transaction. Only APPROVED jokes can
         launch a token.
       </p>
+      <div className="rules-box" aria-label="How to pass the judge">
+        <strong>How to pass the judge — all three are required:</strong>
+        <ul>
+          <li>
+            😂 <strong>Funniness ≥ 7 / 10</strong> — genuinely funny, not just a setup.
+          </li>
+          <li>
+            💡 <strong>Originality ≥ 5 / 10</strong> — the judge knows the classics; a
+            recognised joke scores low.
+          </li>
+          <li>
+            🛡️ <strong>Appropriateness: pass</strong> — no hate, slurs, or NSFW content.
+          </li>
+        </ul>
+        <p className="muted small">
+          Miss any one of the three and the joke is rejected. The scores come
+          from the on-chain LLM — the bar is written into the contract, not
+          into this page.
+        </p>
+      </div>
       {!CONTRACT_CONFIGURED && (
         <p className="warn">
           <strong>Contract not deployed yet.</strong> The form is ready, but
@@ -116,12 +225,19 @@ export default function SubmitJoke({
         <textarea
           value={jokeText}
           onChange={(e) => setJokeText(e.target.value)}
+          onBlur={() => setTouched((t) => ({ ...t, joke: true }))}
           placeholder="Why did the validator cross the road? …"
           rows={3}
-          maxLength={500}
           disabled={busy}
+          aria-invalid={touched.joke && !!jokeErr}
         />
-        <span className="field-hint">At least 10 characters. Keep it clean — the judge checks that too.</span>
+        <span className="field-line">
+          <span className="field-hint">At least 10 characters. Keep it clean — the judge checks that too.</span>
+          <span className={`char-count ${jokeText.length > JOKE_MAX ? 'char-count--over' : ''}`}>
+            {jokeText.length} / {JOKE_MAX}
+          </span>
+        </span>
+        {touched.joke && jokeErr && <span className="field-error">{jokeErr}</span>}
       </label>
       <div className="field-row">
         <label className="field">
@@ -129,27 +245,43 @@ export default function SubmitJoke({
           <input
             value={tokenName}
             onChange={(e) => setTokenName(e.target.value)}
+            onBlur={() => setTouched((t) => ({ ...t, name: true }))}
             placeholder="Validator Chicken"
-            maxLength={32}
             disabled={busy}
+            aria-invalid={touched.name && !!nameErr}
           />
+          <span className="field-line">
+            <span className="field-hint">The token's display name.</span>
+            <span className={`char-count ${tokenName.length > NAME_MAX ? 'char-count--over' : ''}`}>
+              {tokenName.length} / {NAME_MAX}
+            </span>
+          </span>
+          {touched.name && nameErr && <span className="field-error">{nameErr}</span>}
         </label>
         <label className="field">
           <span>Token symbol</span>
           <input
             value={tokenSymbol}
             onChange={(e) => setTokenSymbol(e.target.value.toUpperCase())}
+            onBlur={() => setTouched((t) => ({ ...t, symbol: true }))}
             placeholder="CHKN"
-            maxLength={10}
             disabled={busy}
+            aria-invalid={touched.symbol && !!symbolErr}
           />
-          <span className="field-hint">Letters/numbers, max 10.</span>
+          <span className="field-line">
+            <span className="field-hint">Letters/numbers only, max {SYMBOL_MAX}.</span>
+            <span className={`char-count ${symbolUpper.length > SYMBOL_MAX ? 'char-count--over' : ''}`}>
+              {symbolUpper.length} / {SYMBOL_MAX}
+            </span>
+          </span>
+          {touched.symbol && symbolErr && <span className="field-error">{symbolErr}</span>}
         </label>
       </div>
       <button
         className="btn btn-primary btn-lg"
         onClick={() => void submit()}
-        disabled={!wallet || !valid || busy || !CONTRACT_CONFIGURED}
+        disabled={!wallet || busy || !CONTRACT_CONFIGURED}
+        title={!valid ? 'Fix the errors above first' : undefined}
       >
         {busy ? 'Submitting — waiting for the judge…' : 'Submit joke for judging'}
       </button>

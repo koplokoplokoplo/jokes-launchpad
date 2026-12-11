@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   fetchJokes,
   formatGen,
+  formatTokenCount,
   humanizeError,
   launchToken,
   type Joke,
@@ -25,6 +26,8 @@ function Score({ label, value }: { label: string; value: number | null }) {
   )
 }
 
+type VerdictFilter = 'all' | 'approved' | 'rejected' | 'launched'
+
 export default function JokeBoard({
   wallet,
   selectedId,
@@ -39,13 +42,17 @@ export default function JokeBoard({
   onLaunched: () => void
 }) {
   const [jokes, setJokes] = useState<Joke[]>([])
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [loaded, setLoaded] = useState(false)
   const [error, setError] = useState('')
   const [launchingId, setLaunchingId] = useState<number | null>(null)
   const [progress, setProgress] = useState<TxProgress | null>(null)
   const [txError, setTxError] = useState('')
   const [txErrorDetail, setTxErrorDetail] = useState('')
   const [lastRefresh, setLastRefresh] = useState<Date | null>(null)
+  const [query, setQuery] = useState('')
+  const [verdictFilter, setVerdictFilter] = useState<VerdictFilter>('all')
+  const [sort, setSort] = useState<'newest' | 'oldest'>('newest')
 
   const load = useCallback(async () => {
     if (!CONTRACT_CONFIGURED) return
@@ -55,8 +62,16 @@ export default function JokeBoard({
       const list = await fetchJokes()
       setJokes(list)
       setLastRefresh(new Date())
+      setLoaded(true)
     } catch (e) {
-      setError(humanizeError(e))
+      // A board load is not a transaction — say so plainly instead of
+      // the generic "Transaction failed" fallback.
+      const msg = e instanceof Error ? e.message : String(e)
+      setError(
+        /failed to fetch|network|load failed|timeout|timed out|econnrefused|enotfound/i.test(msg)
+          ? 'Could not reach the Studionet RPC — the board did not load. Check your connection and try Refresh.'
+          : humanizeError(e),
+      )
     } finally {
       setLoading(false)
     }
@@ -93,14 +108,30 @@ export default function JokeBoard({
   const approved = jokes.filter((j) => j.verdict.toUpperCase() === 'APPROVED').length
   const launched = jokes.filter((j) => j.launched).length
 
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    let list = jokes.filter((j) => {
+      if (verdictFilter === 'approved' && j.verdict.toUpperCase() !== 'APPROVED') return false
+      if (verdictFilter === 'rejected' && j.verdict.toUpperCase() !== 'REJECTED') return false
+      if (verdictFilter === 'launched' && !j.launched) return false
+      if (q) {
+        const hay = `${j.text} ${j.name} ${j.symbol}`.toLowerCase()
+        if (!hay.includes(q)) return false
+      }
+      return true
+    })
+    list = [...list].sort((a, b) => (sort === 'newest' ? b.id - a.id : a.id - b.id))
+    return list
+  }, [jokes, query, verdictFilter, sort])
+
   return (
     <section id="board" className="panel board-panel">
       <div className="board-head">
         <h2>The board</h2>
         <div className="board-stats">
-          <span><strong>{jokes.length}</strong> jokes</span>
-          <span><strong>{approved}</strong> approved</span>
-          <span><strong>{launched}</strong> launched</span>
+          <span><strong>{loaded ? jokes.length : '…'}</strong> jokes</span>
+          <span><strong>{loaded ? approved : '…'}</strong> approved</span>
+          <span><strong>{loaded ? launched : '…'}</strong> launched</span>
         </div>
         <button className="btn btn-ghost btn-sm" onClick={() => void load()} disabled={loading}>
           {loading ? 'Refreshing…' : 'Refresh'}
@@ -108,7 +139,16 @@ export default function JokeBoard({
       </div>
       {lastRefresh && (
         <p className="muted small">
-          Live from the contract · last refresh {lastRefresh.toLocaleTimeString()}
+          Live from the contract · last refresh{' '}
+          {lastRefresh.toLocaleString('en-US', {
+            month: 'short',
+            day: 'numeric',
+            year: 'numeric',
+            hour: 'numeric',
+            minute: '2-digit',
+            second: '2-digit',
+            timeZoneName: 'short',
+          })}
         </p>
       )}
       {!CONTRACT_CONFIGURED && (
@@ -123,13 +163,54 @@ export default function JokeBoard({
         </div>
       )}
       {CONTRACT_CONFIGURED && error && <p className="field-error">{error}</p>}
-      {CONTRACT_CONFIGURED && !loading && jokes.length === 0 && !error && (
+      {CONTRACT_CONFIGURED && loading && !loaded && (
+        <div className="board-skeleton" aria-label="Loading jokes from the contract">
+          <p className="muted small">Loading jokes from the contract…</p>
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="skeleton-card" aria-hidden="true">
+              <div className="skeleton-line skeleton-line--wide" />
+              <div className="skeleton-line" />
+              <div className="skeleton-line skeleton-line--short" />
+            </div>
+          ))}
+        </div>
+      )}
+      {CONTRACT_CONFIGURED && loaded && jokes.length === 0 && !error && (
         <div className="empty-state">
           <p className="big-emoji">🎤</p>
           <p>
             <strong>No jokes yet.</strong> Be the first — submit a joke above
             and let the on-chain judge decide if it deserves a token.
           </p>
+        </div>
+      )}
+      {CONTRACT_CONFIGURED && loaded && jokes.length > 0 && (
+        <div className="board-filters">
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search jokes, names, symbols…"
+            aria-label="Search jokes"
+          />
+          <select
+            value={verdictFilter}
+            onChange={(e) => setVerdictFilter(e.target.value as VerdictFilter)}
+            aria-label="Filter by verdict"
+          >
+            <option value="all">All verdicts</option>
+            <option value="approved">Approved</option>
+            <option value="rejected">Rejected</option>
+            <option value="launched">Launched</option>
+          </select>
+          <select
+            value={sort}
+            onChange={(e) => setSort(e.target.value as 'newest' | 'oldest')}
+            aria-label="Sort order"
+          >
+            <option value="newest">Newest first</option>
+            <option value="oldest">Oldest first</option>
+          </select>
         </div>
       )}
       <TxStatus
@@ -142,8 +223,15 @@ export default function JokeBoard({
           setTxErrorDetail('')
         }}
       />
+      {CONTRACT_CONFIGURED && loaded && visible.length === 0 && jokes.length > 0 && (
+        <div className="empty-state">
+          <p>
+            <strong>No jokes match.</strong> Try a different search or filter.
+          </p>
+        </div>
+      )}
       <div className="joke-grid">
-        {jokes.map((j) => (
+        {visible.map((j) => (
           <article
             key={j.id}
             className={`joke-card ${selectedId === j.id ? 'joke-card--selected' : ''} ${j.launched ? 'joke-card--launched' : ''}`}
@@ -171,10 +259,16 @@ export default function JokeBoard({
             {j.reason && <p className="joke-reason">Judge: “{j.reason}”</p>}
             <div className="joke-market">
               <span>
-                Price: <strong>{j.price > 0n ? `${formatGen(j.price)} GEN` : '—'}</strong>
+                Price:{' '}
+                <strong title={j.launched ? `Exact: ${j.price.toString()} wei per token` : undefined}>
+                  {j.launched ? `${formatGen(j.price)} GEN` : '—'}
+                </strong>
               </span>
               <span>
-                Supply: <strong>{j.supply > 0n ? formatGen(j.supply) : '—'}</strong>
+                Supply:{' '}
+                <strong>
+                  {j.launched ? `${formatTokenCount(j.supply)} $${j.symbol || j.name}` : '—'}
+                </strong>
               </span>
             </div>
             <div className="joke-actions">
