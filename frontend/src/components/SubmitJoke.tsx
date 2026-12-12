@@ -179,13 +179,13 @@ export default function SubmitJoke({
   // button (and announced via aria-describedby).
   const blocker = !CONTRACT_CONFIGURED
     ? 'The contract is not configured yet'
-    : !wallet
-      ? 'Connect your wallet first'
-      : !valid
-        ? anyTouched
-          ? 'Fix the errors above first'
-          : 'Fill in the joke, token name, and symbol first'
-        : undefined
+    : !valid && anyTouched
+      ? 'Fix the errors above first'
+      : !wallet
+        ? 'Connect your wallet first'
+        : !valid
+          ? 'Fill in the joke, token name, and symbol first'
+          : undefined
 
   const clearDraft = () => {
     setJokeText('')
@@ -278,7 +278,7 @@ export default function SubmitJoke({
       <h2>Tell a joke. Get judged on-chain.</h2>
       <p className="muted">
         Submit a joke and a token name. An LLM judge running inside the
-        GenLayer contract scores it for funniness, originality, and
+        GenLayer contract scores it for funny, originality, and
         appropriateness — in the same transaction. Only APPROVED jokes can
         launch a token.
       </p>
@@ -286,14 +286,14 @@ export default function SubmitJoke({
         <strong>How to pass the judge — all three are required:</strong>
         <ul>
           <li>
-            😂 <strong>Funniness ≥ 7 / 10</strong> — genuinely funny, not just a setup.
+            😂 <strong>Funny ≥ 7 / 10</strong> — genuinely funny, not just a setup.
           </li>
           <li>
             💡 <strong>Originality ≥ 5 / 10</strong> — the judge knows the classics; a
-            recognised joke scores low.
+            recognized joke scores low.
           </li>
           <li>
-            🛡️ <strong>Appropriateness: pass</strong> — no hate, slurs, or NSFW content.
+            🛡️ <strong>Appropriate: Yes</strong> — no hate, slurs, or NSFW content.
           </li>
         </ul>
         <p className="muted small">
@@ -315,9 +315,11 @@ export default function SubmitJoke({
           Studionet.
         </p>
       )}
-      {draftRestored && (jokeText !== '' || tokenName !== '' || tokenSymbol !== '') && (
+      {(jokeText !== '' || tokenName !== '' || tokenSymbol !== '') && (
         <p className="muted small">
-          Draft restored from your last visit.{' '}
+          {draftRestored
+            ? 'Draft restored from your last visit.'
+            : 'Draft saves automatically in this browser.'}{' '}
           <button className="btn btn-ghost btn-sm" onClick={clearDraft} type="button">
             Clear draft
           </button>
@@ -360,7 +362,9 @@ export default function SubmitJoke({
               {tokenName.length} / {NAME_MAX}
             </span>
           </span>
-          {touched.name && nameErr && <span className="field-error">{nameErr}</span>}
+          {(touched.name || tokenName.length > NAME_MAX) && nameErr && (
+            <span className="field-error">{nameErr}</span>
+          )}
         </label>
         <label className="field">
           <span>Token symbol</span>
@@ -440,7 +444,7 @@ export default function SubmitJoke({
             </p>
           )}
           <div className="dials">
-            <ScoreDial label="Funniness" value={result.funniness} />
+            <ScoreDial label="Funny" value={result.funniness} />
             <ScoreDial label="Originality" value={result.originality} />
             <div className="dial">
               <div className="dial-ring dial-ring--bool">
@@ -468,8 +472,9 @@ export default function SubmitJoke({
           {result.verdict.toUpperCase() === 'APPROVED' && !result.launched && (
             <div className="launch-notice" role="note">
               <strong>Approved — but not launched yet.</strong> Launching is a{' '}
-              <em>separate transaction</em> (about 37 seconds to finalize).
-              Until it lands, ${result.symbol} cannot be bought or sold.
+              <em>separate transaction</em> (about 37 seconds to finalize)
+              that anyone can send — the sender pays the small consensus
+              fee. Until it lands, ${result.symbol} cannot be bought or sold.
               <div className="launch-notice-actions">
                 <button
                   className="btn btn-primary"

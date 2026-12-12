@@ -708,6 +708,45 @@ reason + threshold explanation; buy to "Transaction confirmed" with exact
 curve estimates (price before → after, price impact, dust refund, integral
 explanation).
 
+### Full test — 12 Desember 2026, 00:56–01:07 WIB + Paket A fixes
+
+Full UI + on-chain test (report:
+`jokeslaunch-full-test-report-2026-12-12.md`): no blocker; board 10 jokes
+(2 launched, 8 rejected incl. #9 $OVERDUE, Funny 7/10 but Originality
+4/10); $JOYCRIME buy/sell round-trip exact to the wei. Bang chose
+**Paket A** (fix major + minor, header stays compact — no visible labels
+on the Add Studionet / faucet / key icon buttons). Fixed in this round:
+
+1. Wallet popover is one unified, titled card: ×, Escape, and
+   click-outside all close it; success/network notes auto-expire in 5 s,
+   errors in 15 s; the popover explains the three header icons.
+   Local-key panel gained a title, ×, Escape, show/hide, and specific
+   key-validation messages.
+2. Trade: Sell amount is really prefilled (10) so the estimate matches
+   the field; buy/sell amounts survive tab flips; curve data is cached
+   per token and revalidated in the background (trade stays disabled
+   until the fresh read lands); active preset chips; percentage presets
+   explain why they are disabled when disconnected.
+3. `/joke/999` is a certain "Joke not found" (count check, with a
+   max-id fallback); rejected detail no longer shows YOUR BALANCE; the
+   redundant "View $TOKEN details" self-link is gone from a token's own
+   detail page; per-page and per-joke document titles.
+4. Submit: name >64 shows error text immediately; Clear draft appears
+   while typing. Board: "N of M" result count, search/filter controls
+   stay mounted during loading, counts read "2 approved (2 launched)",
+   Back to the board preserves filter/sort/scroll (sessionStorage), and
+   `/#board` lands at the board with the hash retained/shareable.
+5. Copy: hero states the exact thresholds (Funny ≥ 7, Originality ≥ 5,
+   Appropriate: Yes); launch copy says anyone can send the launch tx and
+   the sender pays the fee; chart label is "Current supply"; reserve /
+   sell-100% wording softened (integer rounding; whole reserve only for
+   the entire supply or a sole holder); consistent terms and US
+   spelling; Portfolio disconnected has a Connect CTA; 404 has
+   header/footer/nav incl. Portfolio.
+
+Still needs Bang's wallet/mobile: wallet picker with real wallets,
+disconnect, connected Portfolio values, mobile layout.
+
 ## Known behaviour
 
 - **Borderline jokes can end UNDETERMINED.** When validators straddle the
@@ -727,8 +766,9 @@ explanation).
   polls until the new state is actually readable before confirming.
 - **v2 curve (current): buys have intra-trade slippage and partial sells
   never strand.** A buy pays the rising price inside the trade (0.1 GEN
-  at supply 0 buys 95,445 tokens), and the reserve always equals the
-  integral of the price up to the current supply. The v1 behaviour
+  at supply 0 buys 95,445 tokens), and the reserve tracks the
+  integral of the price up to the current supply (within a few wei of
+  integer rounding). The v1 behaviour
   (no intra-trade slippage, partial sells stranding tokens) is gone on
   v2; the v1 tokens stay on the old contract.
 

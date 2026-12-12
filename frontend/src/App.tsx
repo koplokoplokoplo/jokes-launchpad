@@ -99,7 +99,7 @@ function goTo(to: string) {
   return (e: React.MouseEvent) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
     e.preventDefault()
-    if (window.location.pathname !== to) navigate(to)
+    if (window.location.pathname + window.location.hash !== to) navigate(to)
   }
 }
 
@@ -130,21 +130,79 @@ function TopNav({ route }: { route: Route }) {
 
 function NotFound() {
   return (
-    <div className="app">
-      <main>
-        <section className="panel not-found">
-          <p className="big-emoji">😂</p>
-          <h1>That page doesn&apos;t exist.</h1>
-          <p className="muted">
-            There&apos;s no joke at this address. The board, the submit form,
-            trading and the FAQ are separate pages — start at the board.
-          </p>
-          <a className="btn btn-primary" href="/">
-            Back to Jokes Launchpad
+    <main>
+      <section className="panel not-found">
+        <p className="big-emoji">😂</p>
+        <h1>That page doesn&apos;t exist.</h1>
+        <p className="muted">
+          There&apos;s no joke at this address. The board, the submit form,
+          trading, your portfolio and the FAQ are separate pages — start at
+          the board.
+        </p>
+        <p>
+          <a className="btn btn-primary" href="/#board" onClick={goTo('/#board')}>
+            Back to the board
+          </a>{' '}
+          <a className="btn btn-ghost" href="/portfolio" onClick={goTo('/portfolio')}>
+            Portfolio
+          </a>{' '}
+          <a className="btn btn-ghost" href="/faq" onClick={goTo('/faq')}>
+            FAQ
           </a>
-        </section>
-      </main>
-    </div>
+        </p>
+      </section>
+    </main>
+  )
+}
+
+function Header({
+  route,
+  wallet,
+  setWallet,
+}: {
+  route: Route
+  wallet: WalletState | null
+  setWallet: (w: WalletState | null) => void
+}) {
+  return (
+    <header className="topbar">
+      <div className="brand">
+        <span className="brand-mark">😂</span>
+        <span className="brand-name">Jokes Launchpad</span>
+      </div>
+      <TopNav route={route} />
+      <ThemeToggle />
+      <WalletBar
+        wallet={wallet}
+        onConnect={setWallet}
+        onDisconnect={() => setWallet(null)}
+      />
+    </header>
+  )
+}
+
+function Footer() {
+  return (
+    <footer className="footer">
+      <p>
+        Jokes Launchpad · GenLayer Studionet (chain {CHAIN_ID}) ·{' '}
+        <a href={STUDIO_URL} target="_blank" rel="noreferrer">
+          GenLayer Studio
+        </a>{' '}
+        ·{' '}
+        <a href="https://docs.genlayer.com" target="_blank" rel="noreferrer">
+          GenLayer docs
+        </a>
+        {' · '}
+        <a
+          href="https://github.com/koplokoplokoplo/jokes-launchpad"
+          target="_blank"
+          rel="noreferrer"
+        >
+          Source code
+        </a>
+      </p>
+    </footer>
   )
 }
 
@@ -156,21 +214,67 @@ export default function App() {
 
   const bump = () => setRefreshKey((k) => k + 1)
 
+  // Per-page tab titles. JokeDetail refines the joke route's title
+  // with the token symbol once it loads.
+  useEffect(() => {
+    const titles: Record<Route['name'], string> = {
+      home: 'Jokes Launchpad — tell a joke, launch a token',
+      submit: 'Submit a joke — Jokes Launchpad',
+      trade: 'Trade — Jokes Launchpad',
+      portfolio: 'Your portfolio — Jokes Launchpad',
+      faq: 'FAQ — Jokes Launchpad',
+      joke: 'Joke — Jokes Launchpad',
+      'rescue-v1': 'Rescue v1 tokens — Jokes Launchpad',
+      'not-found': 'Page not found — Jokes Launchpad',
+    }
+    document.title = titles[route.name]
+  }, [route])
+
   // One button, one page: Board / Submit / Trade / FAQ are routes now,
   // not anchors on a long page. On a route change, scroll to the top.
-  // A legacy /#submit (or #trade / #faq / #board) link redirects to the
-  // matching route once.
+  // Legacy hashes: /#submit, /#trade, /#faq redirect to their routes;
+  // /#board is a real, shareable anchor — the hash is RETAINED and the
+  // page lands scrolled at the board (unless JokeBoard is restoring a
+  // saved filter/scroll view from a detail-page trip, which wins).
   useEffect(() => {
-    const hash = window.location.hash.replace(/^#/, '')
-    if (route.name === 'home' && (hash === 'submit' || hash === 'trade' || hash === 'faq')) {
-      navigate(`/${hash}`)
-      return
+    const handleHash = () => {
+      const hash = window.location.hash.replace(/^#/, '')
+      if (window.location.pathname !== '/') return false
+      if (hash === 'submit' || hash === 'trade' || hash === 'faq') {
+        navigate(`/${hash}`)
+        return true
+      }
+      if (hash === 'board') {
+        let restoring = false
+        try {
+          restoring =
+            window.sessionStorage.getItem('jokes-launchpad:board-restore') === '1'
+        } catch {
+          /* ignore */
+        }
+        if (!restoring) {
+          // The board section mounts with the page; retry briefly in
+          // case this runs before first paint settles.
+          let tries = 0
+          const scroll = () => {
+            const el = document.getElementById('board')
+            if (el) el.scrollIntoView()
+            else if (tries++ < 10) window.setTimeout(scroll, 50)
+          }
+          scroll()
+        }
+        return true
+      }
+      return false
     }
-    if (route.name === 'home' && hash === 'board') {
-      navigate('/')
-      return
+    if (!handleHash()) window.scrollTo(0, 0)
+    // Same-page hash navigation (e.g. clicking a /#board link while
+    // already on /) fires hashchange without a route change.
+    const onHashChange = () => {
+      handleHash()
     }
-    window.scrollTo(0, 0)
+    window.addEventListener('hashchange', onHashChange)
+    return () => window.removeEventListener('hashchange', onHashChange)
     // The route object is memoized (see lib/router.ts), so this runs
     // only on a real path change — not on every re-render.
   }, [route])
@@ -189,7 +293,13 @@ export default function App() {
   // (vercel.json rewrites unknown paths to index.html so this renders
   // instead of Vercel's bare 404.)
   if (route.name === 'not-found') {
-    return <NotFound />
+    return (
+      <div className="app">
+        <Header route={route} wallet={wallet} setWallet={setWallet} />
+        <NotFound />
+        <Footer />
+      </div>
+    )
   }
 
   // One-off page that sells the 50,000 $GASLIT stranded on the v1
@@ -197,42 +307,11 @@ export default function App() {
   if (route.name === 'rescue-v1') {
     return (
       <div className="app">
-        <header className="topbar">
-          <div className="brand">
-            <span className="brand-mark">😂</span>
-            <span className="brand-name">Jokes Launchpad</span>
-          </div>
-          <TopNav route={route} />
-          <ThemeToggle />
-          <WalletBar
-            wallet={wallet}
-            onConnect={setWallet}
-            onDisconnect={() => setWallet(null)}
-          />
-        </header>
+        <Header route={route} wallet={wallet} setWallet={setWallet} />
 
         <RescueV1 wallet={wallet} />
 
-        <footer className="footer">
-          <p>
-            Jokes Launchpad · GenLayer Studionet (chain {CHAIN_ID}) ·{' '}
-            <a href={STUDIO_URL} target="_blank" rel="noreferrer">
-              GenLayer Studio
-            </a>{' '}
-            ·{' '}
-            <a href="https://docs.genlayer.com" target="_blank" rel="noreferrer">
-              GenLayer docs
-            </a>
-            {' · '}
-            <a
-              href="https://github.com/koplokoplokoplo/jokes-launchpad"
-              target="_blank"
-              rel="noreferrer"
-            >
-              Source code
-            </a>
-          </p>
-        </footer>
+        <Footer />
       </div>
     )
   }
@@ -240,19 +319,7 @@ export default function App() {
   if (route.name === 'joke') {
     return (
       <div className="app">
-        <header className="topbar">
-          <div className="brand">
-            <span className="brand-mark">😂</span>
-            <span className="brand-name">Jokes Launchpad</span>
-          </div>
-          <TopNav route={route} />
-          <ThemeToggle />
-          <WalletBar
-            wallet={wallet}
-            onConnect={setWallet}
-            onDisconnect={() => setWallet(null)}
-          />
-        </header>
+        <Header route={route} wallet={wallet} setWallet={setWallet} />
 
         <JokeDetail
           key={route.id}
@@ -262,45 +329,14 @@ export default function App() {
           onTraded={bump}
         />
 
-        <footer className="footer">
-          <p>
-            Jokes Launchpad · GenLayer Studionet (chain {CHAIN_ID}) ·{' '}
-            <a href={STUDIO_URL} target="_blank" rel="noreferrer">
-              GenLayer Studio
-            </a>{' '}
-            ·{' '}
-            <a href="https://docs.genlayer.com" target="_blank" rel="noreferrer">
-              GenLayer docs
-            </a>
-            {' · '}
-            <a
-              href="https://github.com/koplokoplokoplo/jokes-launchpad"
-              target="_blank"
-              rel="noreferrer"
-            >
-              Source code
-            </a>
-          </p>
-        </footer>
+        <Footer />
       </div>
     )
   }
 
   return (
     <div className="app">
-      <header className="topbar">
-        <div className="brand">
-          <span className="brand-mark">😂</span>
-          <span className="brand-name">Jokes Launchpad</span>
-        </div>
-        <TopNav route={route} />
-        <ThemeToggle />
-        <WalletBar
-          wallet={wallet}
-          onConnect={setWallet}
-          onDisconnect={() => setWallet(null)}
-        />
-      </header>
+      <Header route={route} wallet={wallet} setWallet={setWallet} />
 
       <div className="slim-banner" role="note">
         <span className="slim-banner-item slim-banner-item--warn">
@@ -322,10 +358,10 @@ export default function App() {
                 </h1>
                 <p className="hero-sub">
                   Submit a joke and a token name. An LLM judge running inside the
-                  GenLayer contract scores it for funniness, originality, and
-                  appropriateness — on-chain, in the same transaction. Score well
-                  and your joke gets a token on a bonding curve. Bomb, and it
-                  stays a joke.
+                  GenLayer contract scores it on-chain, in the same transaction:
+                  Funny ≥ 7/10, Originality ≥ 5/10, and Appropriate: Yes — all
+                  three required. Pass and your joke gets a token on a bonding
+                  curve. Bomb, and it stays a joke.
                 </p>
                 <div className="hero-actions">
                   <a className="btn btn-primary" href="/submit" onClick={goTo('/submit')}>
@@ -333,9 +369,12 @@ export default function App() {
                   </a>
                   <a
                     className="btn btn-ghost"
-                    href="#board"
+                    href="/#board"
                     onClick={(e) => {
                       e.preventDefault()
+                      // Keep the hash in the URL so the board link is
+                      // shareable, then scroll to it.
+                      window.history.pushState(null, '', '/#board')
                       document.getElementById('board')?.scrollIntoView({ behavior: 'smooth' })
                     }}
                   >
@@ -352,8 +391,9 @@ export default function App() {
                   </li>
                   <li>
                     <strong>3 · Launch</strong> — APPROVED jokes need a separate
-                    launch transaction (~37 sec); then anyone can buy and sell
-                    on the curve.
+                    launch transaction (~37 sec) that anyone can send; the
+                    sender pays the small consensus fee. Then anyone can buy
+                    and sell on the curve.
                   </li>
                 </ol>
               </div>
@@ -361,16 +401,16 @@ export default function App() {
                 <p className="hero-feat-eyebrow">The on-chain judge</p>
                 <div className="judge-explainer">
                   <div className="judge-row">
-                    <span>😂 Funniness</span>
-                    <strong>0–10</strong>
+                    <span>😂 Funny</span>
+                    <strong>≥ 7 / 10</strong>
                   </div>
                   <div className="judge-row">
                     <span>💡 Originality</span>
-                    <strong>0–10</strong>
+                    <strong>≥ 5 / 10</strong>
                   </div>
                   <div className="judge-row">
-                    <span>🛡️ Appropriateness</span>
-                    <strong>pass / fail</strong>
+                    <span>🛡️ Appropriate</span>
+                    <strong>Yes</strong>
                   </div>
                   <p className="muted">
                     The verdict lives on-chain with the joke — not in a backend
@@ -417,26 +457,7 @@ export default function App() {
         {route.name === 'faq' && <Faq />}
       </main>
 
-      <footer className="footer">
-        <p>
-          Jokes Launchpad · GenLayer Studionet (chain {CHAIN_ID}) ·{' '}
-          <a href={STUDIO_URL} target="_blank" rel="noreferrer">
-            GenLayer Studio
-          </a>{' '}
-          ·{' '}
-          <a href="https://docs.genlayer.com" target="_blank" rel="noreferrer">
-            GenLayer docs
-          </a>
-          {' · '}
-          <a
-            href="https://github.com/koplokoplokoplo/jokes-launchpad"
-            target="_blank"
-            rel="noreferrer"
-          >
-            Source code
-          </a>
-        </p>
-      </footer>
+      <Footer />
     </div>
   )
 }

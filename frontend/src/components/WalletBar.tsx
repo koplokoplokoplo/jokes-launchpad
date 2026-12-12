@@ -65,23 +65,81 @@ export default function WalletBar({
   const [keyInput, setKeyInput] = useState('')
   const [keyError, setKeyError] = useState('')
   const [networkMsg, setNetworkMsg] = useState('')
-  // Every network message is a toast: it clears itself so it never
-  // sits on the page forever. Success goes in 5 s; the no-wallet and
-  // error messages carry instructions worth re-reading, so they get
-  // 10 s.
+  const [showKey, setShowKey] = useState(false)
+  const rootRef = useRef<HTMLDivElement>(null)
+  // One unified popover for every wallet message (connect errors,
+  // add-network results, the local-key form) so messages stack in one
+  // place instead of floating over the page. Lifetime is consistent:
+  // success/network notes auto-expire in 5 s, errors in 15 s (they
+  // carry instructions worth re-reading) — and either can be dismissed
+  // immediately with the ×, Escape, or a click outside. Nothing sits
+  // on the page forever with no way to close it.
   const networkMsgTimer = useRef<number | null>(null)
-  const clearNetworkMsgTimer = () => {
-    if (networkMsgTimer.current !== null) {
-      window.clearTimeout(networkMsgTimer.current)
-      networkMsgTimer.current = null
+  const errorTimer = useRef<number | null>(null)
+  const clearTimer = (t: { current: number | null }) => {
+    if (t.current !== null) {
+      window.clearTimeout(t.current)
+      t.current = null
     }
   }
   const flashNetworkMsg = (msg: string, ms = 5000) => {
-    clearNetworkMsgTimer()
+    clearTimer(networkMsgTimer)
     setNetworkMsg(msg)
     networkMsgTimer.current = window.setTimeout(() => setNetworkMsg(''), ms)
   }
-  useEffect(() => clearNetworkMsgTimer, [])
+  const flashError = (msg: string) => {
+    clearTimer(errorTimer)
+    setError(msg)
+    if (msg) errorTimer.current = window.setTimeout(() => setError(''), 15_000)
+  }
+  const closePopover = () => {
+    clearTimer(networkMsgTimer)
+    clearTimer(errorTimer)
+    setError('')
+    setNetworkMsg('')
+    setKeyError('')
+    setKeyInput('')
+    setShowKey(false)
+    setShowLocalKey(false)
+  }
+  useEffect(
+    () => () => {
+      clearTimer(networkMsgTimer)
+      clearTimer(errorTimer)
+    },
+    [],
+  )
+
+  // Escape / click-outside closes the popover (messages + local-key
+  // form). Clicks inside the wallet cluster (Connect, the icon
+  // buttons) are not "outside" — they toggle their own panels.
+  const popoverOpen = showLocalKey || error !== '' || networkMsg !== ''
+  useEffect(() => {
+    if (!popoverOpen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closePopover()
+    }
+    const onDown = (e: MouseEvent) => {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
+        closePopover()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    document.addEventListener('mousedown', onDown)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      document.removeEventListener('mousedown', onDown)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [popoverOpen])
+
+  // The Portfolio page's Connect CTA asks us to open the picker.
+  const openPickerRef = useRef<() => Promise<void>>(async () => {})
+  useEffect(() => {
+    const onConnectRequest = () => void openPickerRef.current()
+    window.addEventListener('jokes:connect-wallet', onConnectRequest)
+    return () => window.removeEventListener('jokes:connect-wallet', onConnectRequest)
+  }, [])
 
   useEffect(() => {
     if (!wallet) {
@@ -185,7 +243,8 @@ export default function WalletBar({
   }, [showPicker])
 
   const openPicker = async () => {
-    setError('')
+    flashError('')
+    setNetworkMsg('')
     // The picker and the local-key panel are two ways to connect — never
     // both at once.
     setShowLocalKey(false)
@@ -199,17 +258,19 @@ export default function WalletBar({
     setDiscovered(found)
     setDiscovering(false)
     if (found.length === 0) {
-      setError(
-        'No browser wallet found. Install MetaMask or Rabby, or use a local testnet key below.',
+      flashError(
+        'No browser wallet found. Install MetaMask or Rabby, then reload — or use the testnet-key option (key icon) in the header.',
       )
       return
     }
     setShowPicker(true)
   }
 
+  openPickerRef.current = openPicker
+
   const pick = async (w: DiscoveredWallet) => {
     setBusy(true)
-    setError('')
+    flashError('')
     try {
       const connected = await connectBrowserWallet(w)
       setShowPicker(false)
@@ -228,15 +289,16 @@ export default function WalletBar({
         label: w.name,
       })
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Connection failed.')
+      flashError(e instanceof Error ? e.message : 'Connection failed.')
     } finally {
       setBusy(false)
     }
   }
 
   const addNetwork = async () => {
-    clearNetworkMsgTimer()
+    clearTimer(networkMsgTimer)
     setNetworkMsg('')
+    flashError('')
     setBusy(true)
     try {
       const found = await discoverWallets()
@@ -256,8 +318,20 @@ export default function WalletBar({
   const connectLocalKey = () => {
     setKeyError('')
     const key = keyInput.trim()
+    if (!key) {
+      setKeyError('Paste a testnet private key first (0x followed by 64 hex characters).')
+      return
+    }
+    if (!key.startsWith('0x')) {
+      setKeyError('The key must start with 0x, followed by 64 hex characters.')
+      return
+    }
+    if (key.length !== 66) {
+      setKeyError(`That is ${key.length - 2} characters after 0x — a private key has exactly 64 hex characters.`)
+      return
+    }
     if (!/^0x[0-9a-fA-F]{64}$/.test(key)) {
-      setKeyError('That does not look like a private key (expected 0x + 64 hex characters).')
+      setKeyError('The key contains non-hex characters — only 0–9 and a–f are allowed after 0x.')
       return
     }
     try {
@@ -344,7 +418,7 @@ export default function WalletBar({
   }
 
   return (
-    <div className="walletbar walletbar--connect">
+    <div className="walletbar walletbar--connect" ref={rootRef}>
       <button className="btn btn-primary btn-sm" onClick={openPicker} disabled={discovering || busy}>
         {discovering ? 'Looking for wallets…' : busy ? 'Working…' : 'Connect wallet'}
       </button>
@@ -404,7 +478,12 @@ export default function WalletBar({
           className="wallet-icon-btn"
           onClick={() => {
             setShowPicker(false)
-            setShowLocalKey(!showLocalKey)
+            if (showLocalKey) closePopover()
+            else {
+              flashError('')
+              setNetworkMsg('')
+              setShowLocalKey(true)
+            }
           }}
           aria-label={showLocalKey ? 'Hide local-key connect' : 'Or connect with a testnet key'}
           aria-expanded={showLocalKey}
@@ -463,17 +542,36 @@ export default function WalletBar({
           document.body,
         )}
       {(showLocalKey || error || networkMsg) && (
-        <div className="wallet-popover">
+        <div className="wallet-popover" role="dialog" aria-label="Wallet">
+          <div className="wallet-popover-head">
+            <strong>{showLocalKey ? 'Connect with a testnet key' : 'Wallet'}</strong>
+            <button
+              type="button"
+              className="tx-dismiss"
+              onClick={closePopover}
+              aria-label="Close wallet panel"
+            >
+              ×
+            </button>
+          </div>
           {error && <p className="field-error">{error}</p>}
           {networkMsg && <p className="muted">{networkMsg}</p>}
+          {(error || networkMsg) && !showLocalKey && (
+            <p className="muted small wallet-popover-hint">
+              The header icons, left to right: <strong>⊕</strong> add Studionet
+              to your wallet, <strong>💧</strong> get free test GEN in GenLayer
+              Studio, <strong>🔑</strong> connect with a testnet key instead.
+            </p>
+          )}
           {showLocalKey && (
             <div className="localkey-box">
               <p className="warn">
                 <strong>Testnet only.</strong> Paste your OWN GenLayer Studionet
                 testnet private key. It is stored ONLY in this browser's
-                localStorage, never sent anywhere except as transaction signatures
-                to the Studionet RPC. Never paste a mainnet key or a key that
-                holds real funds. Get a free test wallet in{' '}
+                localStorage and never sent anywhere — only the transaction
+                signatures it produces go to the Studionet RPC. Never paste a
+                mainnet key or a key that holds real funds. Get a free test
+                wallet in{' '}
                 <a href={STUDIO_URL} target="_blank" rel="noreferrer">
                   GenLayer Studio
                 </a>{' '}
@@ -481,7 +579,7 @@ export default function WalletBar({
               </p>
               <div className="localkey-row">
                 <input
-                  type="password"
+                  type={showKey ? 'text' : 'password'}
                   value={keyInput}
                   onChange={(e) => setKeyInput(e.target.value)}
                   placeholder="0x… (64 hex characters)"
@@ -489,6 +587,14 @@ export default function WalletBar({
                   autoComplete="off"
                   spellCheck={false}
                 />
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => setShowKey(!showKey)}
+                  aria-label={showKey ? 'Hide the key' : 'Show the key'}
+                >
+                  {showKey ? 'Hide' : 'Show'}
+                </button>
                 <button className="btn btn-primary btn-sm" onClick={connectLocalKey}>
                   Connect key
                 </button>

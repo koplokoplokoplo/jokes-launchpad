@@ -30,6 +30,39 @@ function Score({ label, value }: { label: string; value: number | null }) {
 
 type VerdictFilter = 'all' | 'approved' | 'rejected' | 'launched'
 
+const BOARD_STATE_KEY = 'jokes-launchpad:board-state'
+const BOARD_RESTORE_KEY = 'jokes-launchpad:board-restore'
+
+interface BoardState {
+  query: string
+  verdictFilter: VerdictFilter
+  sort: 'newest' | 'oldest'
+  scrollY: number
+}
+
+function loadBoardState(): BoardState {
+  try {
+    const raw = window.sessionStorage.getItem(BOARD_STATE_KEY)
+    if (raw) {
+      const d = JSON.parse(raw) as Partial<BoardState>
+      return {
+        query: typeof d.query === 'string' ? d.query : '',
+        verdictFilter:
+          d.verdictFilter === 'approved' ||
+          d.verdictFilter === 'rejected' ||
+          d.verdictFilter === 'launched'
+            ? d.verdictFilter
+            : 'all',
+        sort: d.sort === 'oldest' ? 'oldest' : 'newest',
+        scrollY: typeof d.scrollY === 'number' ? d.scrollY : 0,
+      }
+    }
+  } catch {
+    /* ignore */
+  }
+  return { query: '', verdictFilter: 'all', sort: 'newest', scrollY: 0 }
+}
+
 export default function JokeBoard({
   wallet,
   selectedId,
@@ -52,9 +85,55 @@ export default function JokeBoard({
   const [txError, setTxError] = useState('')
   const [txErrorDetail, setTxErrorDetail] = useState('')
   const [lastRefresh, setLastRefresh] = useState<Date | null>(null)
-  const [query, setQuery] = useState('')
-  const [verdictFilter, setVerdictFilter] = useState<VerdictFilter>('all')
-  const [sort, setSort] = useState<'newest' | 'oldest'>('newest')
+  // Filter/sort/search survive a trip to a detail page and back
+  // (sessionStorage): "Back to the board" returns to the same view,
+  // scroll position included, instead of a reset board.
+  const [initialBoard] = useState(loadBoardState)
+  const [query, setQuery] = useState(initialBoard.query)
+  const [verdictFilter, setVerdictFilter] = useState<VerdictFilter>(initialBoard.verdictFilter)
+  const [sort, setSort] = useState<'newest' | 'oldest'>(initialBoard.sort)
+
+  useEffect(() => {
+    try {
+      const prev = loadBoardState()
+      window.sessionStorage.setItem(
+        BOARD_STATE_KEY,
+        JSON.stringify({ query, verdictFilter, sort, scrollY: prev.scrollY }),
+      )
+    } catch {
+      /* ignore */
+    }
+  }, [query, verdictFilter, sort])
+
+  const openDetail = (id: number) => {
+    try {
+      window.sessionStorage.setItem(
+        BOARD_STATE_KEY,
+        JSON.stringify({ query, verdictFilter, sort, scrollY: window.scrollY }),
+      )
+      window.sessionStorage.setItem(BOARD_RESTORE_KEY, '1')
+    } catch {
+      /* ignore */
+    }
+    navigate(`/joke/${id}`)
+  }
+
+  // Restore scroll once, after the jokes render, when returning from a
+  // detail page. A fresh visit (no restore flag) never jumps.
+  useEffect(() => {
+    if (!loaded) return
+    let restore = false
+    try {
+      restore = window.sessionStorage.getItem(BOARD_RESTORE_KEY) === '1'
+      if (restore) window.sessionStorage.removeItem(BOARD_RESTORE_KEY)
+    } catch {
+      /* ignore */
+    }
+    if (restore && initialBoard.scrollY > 0) {
+      window.scrollTo(0, initialBoard.scrollY)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded])
 
   const load = useCallback(async () => {
     if (!CONTRACT_CONFIGURED) return
@@ -142,8 +221,10 @@ export default function JokeBoard({
         <h2>The board</h2>
         <div className="board-stats">
           <span><strong>{loaded ? jokes.length : '…'}</strong> {loaded && jokes.length === 1 ? 'joke' : 'jokes'}</span>
-          <span><strong>{loaded ? approved : '…'}</strong> approved</span>
-          <span><strong>{loaded ? launched : '…'}</strong> launched</span>
+          <span>
+            <strong>{loaded ? approved : '…'}</strong> approved
+            {loaded && <> (<strong>{launched}</strong> launched)</>}
+          </span>
         </div>
         <button className="btn btn-ghost btn-sm" onClick={() => void load()} disabled={loading}>
           {loading ? 'Refreshing…' : 'Refresh'}
@@ -196,13 +277,13 @@ export default function JokeBoard({
           </p>
         </div>
       )}
-      {CONTRACT_CONFIGURED && loaded && jokes.length > 0 && (
+      {CONTRACT_CONFIGURED && (
         <div className="board-filters">
           <input
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search jokes, names, symbols…"
+            placeholder="Search jokes, names, symbols, judge reasons, authors…"
             aria-label="Search jokes"
           />
           <select
@@ -223,6 +304,9 @@ export default function JokeBoard({
             <option value="newest">Newest first</option>
             <option value="oldest">Oldest first</option>
           </select>
+          <span className="board-result-count" aria-live="polite">
+            {loaded ? `${visible.length} of ${jokes.length}` : '…'}
+          </span>
         </div>
       )}
       <TxStatus
@@ -247,7 +331,7 @@ export default function JokeBoard({
           <article
             key={j.id}
             className={`joke-card joke-card--clickable ${selectedId === j.id ? 'joke-card--selected' : ''} ${j.launched ? 'joke-card--launched' : ''}`}
-            onClick={() => navigate(`/joke/${j.id}`)}
+            onClick={() => openDetail(j.id)}
             title="Open the detail page"
           >
             <div className="joke-card-top">
@@ -274,7 +358,7 @@ export default function JokeBoard({
             <div className="joke-market">
               <span>
                 Price:{' '}
-                <strong title={j.launched ? `Exact: ${j.price.toString()} wei per token` : undefined}>
+                <strong title={j.launched ? `${j.price.toString()} wei per token` : undefined}>
                   {j.launched ? `${formatGen(j.price)} GEN` : '—'}
                 </strong>
               </span>
@@ -292,8 +376,9 @@ export default function JokeBoard({
             {j.verdict.toUpperCase() === 'APPROVED' && !j.launched && (
               <p className="launch-hint">
                 Approved — but not launched yet. Launching is a{' '}
-                <strong>separate transaction</strong> (about 37 seconds),
-                and until it lands this token cannot be bought or sold.
+                <strong>separate transaction</strong> (about 37 seconds)
+                that anyone can send — the sender pays the small consensus
+                fee. Until it lands this token cannot be bought or sold.
               </p>
             )}
             <div className="joke-actions">
@@ -328,7 +413,7 @@ export default function JokeBoard({
                 className="details-link"
                 onClick={(e) => {
                   e.stopPropagation()
-                  navigate(`/joke/${j.id}`)
+                  openDetail(j.id)
                 }}
               >
                 Details →

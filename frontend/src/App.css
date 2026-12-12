@@ -749,7 +749,8 @@ select:disabled {
 
 /* One shared dropdown under the wallet cluster: the local-key form,
    connect errors and the add-network message stack vertically inside
-   it, so two of them can never sit on top of each other. */
+   ONE card with a title and a × — dismissible via ×, Escape, or a
+   click outside, never a floating toast with no way to close it. */
 .wallet-popover {
   position: absolute;
   top: calc(100% + 8px);
@@ -759,26 +760,38 @@ select:disabled {
   flex-direction: column;
   gap: 8px;
   z-index: 40;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 12px 14px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+  text-align: left;
+}
+
+.wallet-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.9rem;
 }
 
 .wallet-popover > .field-error,
 .wallet-popover > p.muted {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 8px 12px;
   margin: 0;
-  font-size: 0.8rem;
+  font-size: 0.85rem;
   text-align: left;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+}
+
+.wallet-popover-hint {
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
 }
 
 .localkey-box {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  padding: 14px;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .localkey-row {
@@ -1151,6 +1164,18 @@ select:disabled {
   cursor: not-allowed;
 }
 
+.chip--on {
+  border-color: var(--aqua);
+  color: var(--aqua);
+}
+
+.board-result-count {
+  color: var(--muted);
+  font-size: 0.88rem;
+  align-self: center;
+  white-space: nowrap;
+}
+
 .quote-box {
   background: var(--inset);
   border: 1px solid var(--border);
@@ -1353,7 +1378,6 @@ select:disabled {
   font-size: 0.88rem;
   line-height: 1.7;
   text-align: center;
-}
   word-break: break-all;
 }
 

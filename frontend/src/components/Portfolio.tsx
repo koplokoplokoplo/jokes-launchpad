@@ -70,9 +70,21 @@ export default function Portfolio({
     <section className="panel portfolio-panel">
       <h2>Your portfolio</h2>
       {!wallet ? (
-        <p className="muted">
-          Connect your wallet to see the tokens you hold.
-        </p>
+        <>
+          <p className="muted">
+            Connect your wallet to see the tokens you hold.
+          </p>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => {
+              window.scrollTo({ top: 0, behavior: 'smooth' })
+              window.dispatchEvent(new Event('jokes:connect-wallet'))
+            }}
+          >
+            Connect wallet
+          </button>
+        </>
       ) : loading && rows.length === 0 ? (
         <p className="muted small">Loading your holdings…</p>
       ) : rows.length === 0 ? (

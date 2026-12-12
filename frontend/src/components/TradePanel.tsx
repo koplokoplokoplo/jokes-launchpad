@@ -40,29 +40,43 @@ const LARGE_BUY_WARN_WEI = 10n * 10n ** 18n
  *         the dust immediately. A big buy pays the rising price inside
  *         the trade, so 0.1 GEN at supply 0 buys 95,445 tokens.
  *   sell: refund is the integral over [S-n, S) — every partial sell
- *         is fully payable and selling all returns the whole reserve.
+ *         is fully payable; selling the entire supply returns the
+ *         whole reserve (your whole balance only if sole holder).
  * The panel never shows an estimate the contract cannot actually pay:
  * sells are validated against total supply, your balance, and the
  * reserve before any number is shown.
  *
  * Buy and Sell keep SEPARATE amounts — 1 GEN to spend is not 1 token
- * to sell — and both amounts reset when the selected token changes, so
- * a huge amount never carries over onto a different token.
+ * to sell — each preserved when flipping tabs, both reset to sensible
+ * defaults (0.1 GEN / 10 tokens) when the selected token changes, so a
+ * huge amount never carries over onto a different token. The Sell
+ * amount is really prefilled (not just a placeholder), so the estimate
+ * always matches what is in the field.
+ *
+ * Curve data is cached per token (module-level, below): switching back
+ * to a token shows its last known curve immediately while a fresh read
+ * revalidates in the background. The trade button stays disabled until
+ * the fresh read lands, so a cached quote is never traded on as final.
  */
+const curveCache = new Map<number, { token: TokenInfo; launched: Joke[] }>()
 export default function TradePanel({
   wallet,
   joke,
   onTraded,
   onSelectJoke,
+  hideDetailsLink = false,
 }: {
   wallet: WalletState | null
   joke: Joke | null
   onTraded: () => void
   onSelectJoke: (j: Joke) => void
+  /** True inside the token's own detail page, where the
+   *  "View $TOKEN details" link would point at the page itself. */
+  hideDetailsLink?: boolean
 }) {
   const [side, setSide] = useState<'buy' | 'sell'>('buy')
   const [buyAmount, setBuyAmount] = useState('0.1')
-  const [sellAmount, setSellAmount] = useState('')
+  const [sellAmount, setSellAmount] = useState('10')
   const [token, setToken] = useState<TokenInfo | null>(null)
   const [launched, setLaunched] = useState<Joke[]>([])
   const [myBalance, setMyBalance] = useState<bigint | null>(null)
@@ -89,11 +103,13 @@ export default function TradePanel({
   useEffect(() => {
     if (!joke) return
     let cancelled = false
-    setToken(null)
+    const cached = curveCache.get(joke.id)
+    setToken(cached?.token ?? null)
+    if (cached) setLaunched(cached.launched)
     setMyBalance(null)
     setGenBalance(null)
     setBuyAmount('0.1')
-    setSellAmount('')
+    setSellAmount('10')
     setLoading(true)
     try {
       window.localStorage.setItem(SELECTED_TOKEN_KEY, String(joke.id))
@@ -107,6 +123,7 @@ export default function TradePanel({
           fetchJokes().then((js) => js.filter((j) => j.launched)),
         ])
         if (cancelled) return
+        curveCache.set(joke.id, { token: t, launched: list })
         setToken(t)
         setLaunched(list)
         setUpdatedAt(new Date())
@@ -272,7 +289,7 @@ export default function TradePanel({
               q.priceBefore > 0n
                 ? Number(((q.priceBefore - q.priceAfter) * 10_000n) / q.priceBefore) / 100
                 : 0
-            impactLine = `Price ${formatGen(q.priceBefore)} → ${formatGen(q.priceAfter)} GEN per token after this sell (−${pct.toFixed(2)}%). The refund is the integral of the price over the tokens you burn, so any partial sell is fully payable — selling all returns the whole reserve.`
+            impactLine = `Price ${formatGen(q.priceBefore)} → ${formatGen(q.priceAfter)} GEN per token after this sell (−${pct.toFixed(2)}%). The refund is the integral of the price over the tokens you burn, so any partial sell is fully payable. Selling your whole balance returns the whole reserve only if you are the sole holder.`
           }
         }
       }
@@ -334,6 +351,7 @@ export default function TradePanel({
       setMyBalance(b)
       setGenBalance(g)
       setToken(t)
+      curveCache.set(joke.id, { token: t, launched })
       if (side === 'buy' && beforeBalance !== null && b > beforeBalance) {
         detail = `Bought ${formatTokenCount(b - beforeBalance)} $${joke.symbol} for ${formatGen(spentGen)} GEN`
       } else if (side === 'sell' && beforeGen !== null && g > beforeGen) {
@@ -372,20 +390,22 @@ export default function TradePanel({
           disabled={busy}
         />
       </label>
-      <p className="muted small">
-        <a
-          href={`/joke/${joke.id}`}
-          onClick={(e) => {
-            e.preventDefault()
-            navigate(`/joke/${joke.id}`)
-          }}
-        >
-          View ${joke.symbol} details →
-        </a>
-        {' · '}scores, judge&apos;s reason, curve chart, market cap, your
-        transactions.
-      </p>
-      {loading || !token ? (
+      {!hideDetailsLink && (
+        <p className="muted small">
+          <a
+            href={`/joke/${joke.id}`}
+            onClick={(e) => {
+              e.preventDefault()
+              navigate(`/joke/${joke.id}`)
+            }}
+          >
+            View ${joke.symbol} details →
+          </a>
+          {' · '}scores, judge&apos;s reason, curve chart, market cap, your
+          transactions.
+        </p>
+      )}
+      {!token ? (
         <div className="trade-skeleton" aria-label="Loading live curve data">
           <div className="skeleton-line skeleton-line--wide" />
           <div className="skeleton-line" />
@@ -429,6 +449,9 @@ export default function TradePanel({
             </strong>
           </span>
         </div>
+      )}
+      {loading && token && (
+        <p className="muted small">Updating curve data…</p>
       )}
       {updatedAt && (
         <p className="muted small">
@@ -480,20 +503,33 @@ export default function TradePanel({
       <div className="chips">
         {side === 'buy'
           ? BUY_CHIPS.map((c) => (
-              <button key={c} className="chip" onClick={() => setBuyAmount(c)} disabled={busy}>
+              <button
+                key={c}
+                className={buyAmount === c ? 'chip chip--on' : 'chip'}
+                onClick={() => setBuyAmount(c)}
+                disabled={busy}
+                aria-pressed={buyAmount === c}
+              >
                 {c} GEN
               </button>
             ))
           : SELL_PCTS.map((p) => (
               <button
                 key={p}
-                className="chip"
+                className={
+                  myBalance !== null &&
+                  sellAmount === ((myBalance * BigInt(p)) / 100n).toString()
+                    ? 'chip chip--on'
+                    : 'chip'
+                }
                 onClick={() => sellPct(p)}
                 disabled={busy || myBalance === null}
                 title={
-                  p < 100
-                    ? `${p}% of your balance`
-                    : 'Sell your whole balance in one transaction.'
+                  myBalance === null
+                    ? 'Connect your wallet — percentage presets need your balance'
+                    : p < 100
+                      ? `${p}% of your balance`
+                      : 'Sell your whole balance in one transaction.'
                 }
               >
                 {p === 100 ? '100% (sell all)' : `${p}%`}
@@ -510,8 +546,9 @@ export default function TradePanel({
         {amountWarning && <span className="quote-warn">{amountWarning}</span>}
         {impactLine && !amountError && <span className="muted small">{impactLine}</span>}
         <span className="muted small">
-          Estimate from the contract&apos;s exact curve math — the contract credits
-          the exact amount. No slippage setting: writes carry exact amounts.
+          Estimate from the contract&apos;s curve math — the contract credits
+          the final amount, which can differ by a few wei of integer
+          rounding. No slippage setting: writes carry exact amounts.
         </span>
       </div>
       {!wallet && <p className="warn">Connect your wallet to trade.</p>}
@@ -563,10 +600,12 @@ function CurveInfo() {
         as well as to the next buyer.
       </p>
       <p>
-        <strong>Partial sells never strand tokens.</strong> The reserve is
-        always exactly the integral of the price from supply 0 to the
-        current supply, so any partial sell is fully payable and selling
-        100% returns the whole reserve. This fixed the v1 curve, where
+        <strong>Partial sells never strand tokens.</strong> The reserve
+        tracks the integral of the price from supply 0 to the current
+        supply (within a few wei of integer rounding), so any partial
+        sell is fully payable. Selling the entire supply returns the
+        whole reserve; selling all of <em>your</em> tokens returns the
+        whole reserve only if you are the sole holder. This fixed the v1 curve, where
         the first partial seller took more than their share: selling
         50,000 of 100,000 $GASLIT refunded 0.0525 GEN and left the other
         50,000 unsellable (tested on-chain 2026-12-11). The v1 tokens

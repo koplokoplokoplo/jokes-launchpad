@@ -397,7 +397,11 @@ export async function fetchJokeCount(): Promise<number> {
   try {
     return Number(toBig(await read('get_joke_count')))
   } catch {
-    return (await fetchJokes()).length
+    // Fallback: fetchJokes filters hidden test jokes, so its length can
+    // undercount — derive the count from the highest id instead, so
+    // /joke/999 is still a certain "not found".
+    const jokes = await fetchJokes()
+    return jokes.reduce((max, j) => Math.max(max, j.id + 1), 0)
   }
 }
 

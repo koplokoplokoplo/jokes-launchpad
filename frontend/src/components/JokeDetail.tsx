@@ -128,6 +128,16 @@ export default function JokeDetail({
     void load()
   }, [load])
 
+  // Per-joke tab title (App sets the per-page default; this refines it
+  // once the joke is known, and names the not-found case honestly).
+  useEffect(() => {
+    document.title = joke
+      ? `$${joke.symbol || joke.name} · Joke #${joke.id} — Jokes Launchpad`
+      : notFound
+        ? 'Joke not found — Jokes Launchpad'
+        : `Joke #${id} — Jokes Launchpad`
+  }, [joke, notFound, id])
+
   const launch = async () => {
     if (!wallet || !joke || launching) return
     setLaunching(true)
@@ -154,12 +164,10 @@ export default function JokeDetail({
   }
 
   const backToBoard = (e: React.MouseEvent) => {
+    // /#board is shareable and lands at the board; if we arrived from
+    // the board, JokeBoard restores filter/sort/scroll instead.
     e.preventDefault()
-    navigate('/')
-    window.setTimeout(
-      () => document.getElementById('board')?.scrollIntoView({ behavior: 'smooth' }),
-      50,
-    )
+    navigate('/#board')
   }
 
   if (loading) {
@@ -194,7 +202,7 @@ export default function JokeDetail({
               Try again
             </button>
           )}{' '}
-          <a className="btn btn-primary" href="/" onClick={backToBoard}>
+          <a className="btn btn-primary" href="/#board" onClick={backToBoard}>
             Back to the board
           </a>
         </section>
@@ -214,7 +222,7 @@ export default function JokeDetail({
   return (
     <main>
       <section className="panel detail-panel">
-        <a href="/" onClick={backToBoard} className="back-link">
+        <a href="/#board" onClick={backToBoard} className="back-link">
           ← Back to the board
         </a>
         <div className="joke-card-top detail-head">
@@ -273,7 +281,8 @@ export default function JokeDetail({
           <div className="launch-notice" role="note">
             <strong>Approved — but not launched yet.</strong> Approval is only
             step 2 of 3: launching is a <em>separate transaction</em> (about
-            37 seconds to finalize) and anyone can send it. Until it lands,
+            37 seconds to finalize) that anyone can send — the sender pays
+            the small consensus fee. Until it lands,
             this token cannot be bought or sold.
             <div className="launch-notice-actions">
               <button
@@ -308,7 +317,7 @@ export default function JokeDetail({
               {joke.launched ? `${formatGen(price)} GEN` : '—'}
               {joke.launched && (
                 <span className="muted small detail-sub">
-                  per token · exact {price.toString()} wei
+                  per token · {price.toString()} wei
                 </span>
               )}
             </dd>
@@ -334,16 +343,18 @@ export default function JokeDetail({
               )}
             </dd>
           </div>
-          <div>
-            <dt>Your balance</dt>
-            <dd>
-              {myBalance === null
-                ? wallet
-                  ? '…'
-                  : 'connect wallet'
-                : `${formatTokenCount(myBalance)} $${joke.symbol}`}
-            </dd>
-          </div>
+          {joke.launched && (
+            <div>
+              <dt>Your balance</dt>
+              <dd>
+                {myBalance === null
+                  ? wallet
+                    ? '…'
+                    : 'Connect wallet'
+                  : `${formatTokenCount(myBalance)} $${joke.symbol}`}
+              </dd>
+            </div>
+          )}
           <div>
             <dt>Submitted by</dt>
             <dd>
@@ -429,8 +440,9 @@ export default function JokeDetail({
           <p className="muted small">
             Full on-chain trade history and holder lists are not shown
             because the contract keeps no event log the page can read — that
-            needs an indexer, which does not exist for this contract. Your
-            own balance above is read live from the contract.
+            needs an indexer, which does not exist for this contract.
+            {joke.launched &&
+              ' Your own balance above is read live from the contract.'}
           </p>
         </div>
       </section>
@@ -439,6 +451,7 @@ export default function JokeDetail({
         <TradePanel
           wallet={wallet}
           joke={joke}
+          hideDetailsLink
           onTraded={() => {
             void load()
             onTraded()
@@ -520,11 +533,12 @@ function CurveChart({
         <text x={pad.l + innerW} y={H - 8} fill="var(--muted)" fontSize="11" textAnchor="end">
           {formatTokenCount(maxSupply)}
         </text>
-        {/* "You are here" label, two short lines so it never runs past
+        {/* "Current supply" label (not "You are here" — most visitors
+            hold nothing), two short lines so it never runs past
             the right edge: right of the dot on the left half of the
             chart, left of the dot (right-anchored) on the right half.
             The old single-line label was clipped at supply 95,445
-            ("You are here: 95,445 @ 0.00…" cut off). */}
+            (the old label was cut off at high supply). */}
         {(() => {
           const rightSide = cx <= pad.l + innerW / 2
           const lx = rightSide ? cx + 10 : cx - 10
@@ -535,7 +549,7 @@ function CurveChart({
           const ly = Math.max(cy - 40, pad.t + 12)
           return (
             <text x={lx} y={ly} fill="var(--text)" fontSize="12" fontWeight="700" textAnchor={anchor}>
-              <tspan x={lx} dy="0">You are here</tspan>
+              <tspan x={lx} dy="0">Current supply</tspan>
               <tspan x={lx} dy="14">{formatTokenCount(supply)} @ {formatGen(price)} GEN</tspan>
             </text>
           )
