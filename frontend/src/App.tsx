@@ -167,7 +167,7 @@ function Header({
   return (
     <header className="topbar">
       <div className="brand">
-        <span className="brand-mark">😂</span>
+        <img className="brand-mark" src="/logo.png" alt="" width={40} height={40} />
         <span className="brand-name">Jokes Launchpad</span>
       </div>
       <TopNav route={route} />
