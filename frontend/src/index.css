@@ -27,10 +27,6 @@
   --link-hover: #2ee6cf;
 
   /* Legacy aliases — kept so existing component styles keep working. */
-  --lime: #00d9c0;
-  --lime-dim: #00b39c;
-  --purple: #00d9c0;
-  --purple-2: #2ee6cf;
   --red: #f87171;
   --amber: #fbbf24;
   --ring-track: #26262c;
@@ -65,10 +61,6 @@
   --link: #00796b;
   --link-hover: #00856f;
 
-  --lime: #00a88f;
-  --lime-dim: #00856f;
-  --purple: #00a88f;
-  --purple-2: #00c4ab;
   --red: #dc2626;
   --amber: #b45309;
   --ring-track: #e3e3dc;

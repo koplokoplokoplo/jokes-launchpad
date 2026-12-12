@@ -18,7 +18,6 @@ export type Route =
   | { name: 'portfolio' }
   | { name: 'faq' }
   | { name: 'joke'; id: number }
-  | { name: 'rescue-v1' }
   | { name: 'not-found' }
 
 export function parseRoute(pathname: string): Route {
@@ -27,7 +26,6 @@ export function parseRoute(pathname: string): Route {
   if (pathname === '/trade' || pathname === '/trade/') return { name: 'trade' }
   if (pathname === '/portfolio' || pathname === '/portfolio/') return { name: 'portfolio' }
   if (pathname === '/faq' || pathname === '/faq/') return { name: 'faq' }
-  if (pathname === '/rescue-v1' || pathname === '/rescue-v1/') return { name: 'rescue-v1' }
   // Any /joke/<segment> is a detail route — a non-numeric segment
   // (e.g. /joke/abc) yields id NaN, which JokeDetail renders as
   // "Joke not found" instead of the generic 404 page.

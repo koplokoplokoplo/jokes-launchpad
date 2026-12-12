@@ -9,7 +9,7 @@ import {
   type Joke,
   type TxProgress,
 } from '../lib/genlayer'
-import { CONTRACT_CONFIGURED, explorerTx } from '../lib/config'
+import { explorerTx } from '../lib/config'
 import { navigate } from '../lib/router'
 import type { WalletState } from './WalletBar'
 import TxStatus from './TxStatus'
@@ -20,7 +20,7 @@ function ScoreDial({ label, value }: { label: string; value: number | null }) {
     <div className="dial">
       <div
         className="dial-ring"
-        style={{ background: `conic-gradient(var(--lime) ${pct}%, var(--ring-track) ${pct}%)` }}
+        style={{ background: `conic-gradient(var(--aqua) ${pct}%, var(--ring-track) ${pct}%)` }}
       >
         <span className="dial-value">{value === null ? '–' : value}</span>
       </div>
@@ -177,9 +177,7 @@ export default function SubmitJoke({
   // never receives hover or focus, so the tooltip never appeared
   // exactly when it was needed. It is now visible text under the
   // button (and announced via aria-describedby).
-  const blocker = !CONTRACT_CONFIGURED
-    ? 'The contract is not configured yet'
-    : !valid && anyTouched
+  const blocker = !valid && anyTouched
       ? 'Fix the errors above first'
       : !wallet
         ? 'Connect your wallet first'
@@ -302,13 +300,6 @@ export default function SubmitJoke({
           into this page.
         </p>
       </div>
-      {!CONTRACT_CONFIGURED && (
-        <p className="warn">
-          <strong>Contract not deployed yet.</strong> The form is ready, but
-          submissions are disabled until the Jokes contract address is wired
-          in. Check back soon.
-        </p>
-      )}
       {!wallet && (
         <p className="warn">
           Connect your wallet first — submissions are signed by you, on
@@ -391,7 +382,7 @@ export default function SubmitJoke({
         // !valid included: without it the button stayed bright teal on
         // an empty form (enabled, validating only on click) — it must
         // read as disabled until the form is actually submittable.
-        disabled={!wallet || busy || !CONTRACT_CONFIGURED || !valid}
+        disabled={!wallet || busy || !valid}
         title={blocker}
         aria-describedby={blocker ? 'submit-blocker' : undefined}
       >

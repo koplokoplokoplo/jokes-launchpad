@@ -3,12 +3,11 @@ import WalletBar, { type WalletState } from './components/WalletBar'
 import SubmitJoke from './components/SubmitJoke'
 import JokeBoard from './components/JokeBoard'
 import JokeDetail from './components/JokeDetail'
-import RescueV1 from './components/RescueV1'
 import Faq from './components/Faq'
 import TradePanel from './components/TradePanel'
 import Portfolio from './components/Portfolio'
 import type { Joke } from './lib/genlayer'
-import { CHAIN_ID, CONTRACT_ADDRESS, CONTRACT_CONFIGURED, STUDIO_URL, explorerAddress } from './lib/config'
+import { CHAIN_ID, CONTRACT_ADDRESS, STUDIO_URL, explorerAddress } from './lib/config'
 import { navigate, useRoute, type Route } from './lib/router'
 import './App.css'
 
@@ -224,7 +223,6 @@ export default function App() {
       portfolio: 'Your portfolio — Jokes Launchpad',
       faq: 'FAQ — Jokes Launchpad',
       joke: 'Joke — Jokes Launchpad',
-      'rescue-v1': 'Rescue v1 tokens — Jokes Launchpad',
       'not-found': 'Page not found — Jokes Launchpad',
     }
     document.title = titles[route.name]
@@ -289,7 +287,7 @@ export default function App() {
   }
 
   // Single-page app: any path other than /, /submit, /trade, /faq,
-  // /joke/:id and /rescue-v1 is a dead link, not a route.
+  // /portfolio and /joke/:id is a dead link, not a route.
   // (vercel.json rewrites unknown paths to index.html so this renders
   // instead of Vercel's bare 404.)
   if (route.name === 'not-found') {
@@ -297,20 +295,6 @@ export default function App() {
       <div className="app">
         <Header route={route} wallet={wallet} setWallet={setWallet} />
         <NotFound />
-        <Footer />
-      </div>
-    )
-  }
-
-  // One-off page that sells the 50,000 $GASLIT stranded on the v1
-  // contract. It talks only to v1; the board below runs on v2.
-  if (route.name === 'rescue-v1') {
-    return (
-      <div className="app">
-        <Header route={route} wallet={wallet} setWallet={setWallet} />
-
-        <RescueV1 wallet={wallet} />
-
         <Footer />
       </div>
     )
@@ -417,17 +401,11 @@ export default function App() {
                     database. Anyone can re-read it from the contract.
                   </p>
                   <p className="muted">
-                    {CONTRACT_CONFIGURED ? (
-                      <>
-                        Contract:{' '}
-                        <a href={explorerAddress(CONTRACT_ADDRESS!)} target="_blank" rel="noreferrer">
-                          {CONTRACT_ADDRESS!.slice(0, 10)}…{CONTRACT_ADDRESS!.slice(-8)}
-                        </a>{' '}
-                        <CopyButton text={CONTRACT_ADDRESS!} label="Copy address" />
-                      </>
-                    ) : (
-                      'Contract address pending — the board lights up once it is deployed.'
-                    )}
+                    Contract:{' '}
+                    <a href={explorerAddress(CONTRACT_ADDRESS)} target="_blank" rel="noreferrer">
+                      {CONTRACT_ADDRESS.slice(0, 10)}…{CONTRACT_ADDRESS.slice(-8)}
+                    </a>{' '}
+                    <CopyButton text={CONTRACT_ADDRESS} label="Copy address" />
                   </p>
                 </div>
               </aside>

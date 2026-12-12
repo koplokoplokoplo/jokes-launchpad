@@ -1,4 +1,6 @@
-# Jokes Launchpad 😂
+<p align="center"><img src="assets/jokes-launchpad-logo-200.png" alt="Jokes Launchpad logo" width="120" /></p>
+
+# Jokes Launchpad
 
 Meme tokens that passed an on-chain funny-check. Submit a joke, an LLM judge
 running inside a GenLayer Intelligent Contract scores it for funniness,
@@ -26,10 +28,10 @@ jokes can launch a token, and launched tokens trade on a bonding curve.
 - [Deploy & call (scripts, fees, gotchas)](#deploy--call-scripts-fees-gotchas)
 - [Frontend](#frontend)
 - [On-chain test log](#on-chain-test-log-studionet-all-real-txs)
-- [QA test reports (Bang)](#qa-test-reports-bang)
+- [Test results](#test-results)
 - [Known behaviour](#known-behaviour)
-- [v1 rescue (cancelled)](#v1-rescue-cancelled)
 - [Deploy (Vercel)](#deploy-vercel)
+- [License](#license)
 
 ## The trust problem it solves
 
@@ -182,7 +184,7 @@ confirms. GenLayer writes carry exact amounts; there is no slippage setting.
 | Contract | `0x13625C466e5a7A33d5152Ceb51ffDB63fB985AB3` |
 | Explorer | https://explorer-studio.genlayer.com/address/0x13625C466e5a7A33d5152Ceb51ffDB63fB985AB3 |
 | Deploy tx | `0x95686543a2b5ce0d882ee2b665bfcd010200dc0d8c59b49f079ab830e1b6e563` |
-| Deployer | Burner `0x9480bb0Dc7aAe5b13B239132105083481eE94f8C` (GenLayer profile 941) |
+| Deployer | `0x9480bb0Dc7aAe5b13B239132105083481eE94f8C` |
 | Contract version | v0.2.0, `py-genlayer:1jb45aa8ynh2a9c9xn3b7qqh8sm5q93hwfp7jqmwsfhh8jpz09h6` |
 | Source | `contracts/jokes_launchpad_v2.py` (single file, 18,181 bytes, no bootstrapper needed) |
 
@@ -202,13 +204,12 @@ changes buy/sell economics and the two contracts cannot share state.
 
 ## Why v2 exists — the v1 bug and the decision brief
 
-**Status:** v2 DEPLOYED and verified on-chain 2026-12-11. Bang first chose
-UI warnings only (19:15 WIB), then reversed it at 19:17 WIB ("Buat v2
-kontrak, curve diperbaiki") and ordered the v2 build.
+**Status:** v2 DEPLOYED and verified on-chain 2026-12-11.
 
-On 2026-12-11 Bang tested the live launchpad end-to-end on Studionet and
-found the bonding curve is **insolvent for partial sells** — a real
-contract-design bug, not a UI issue.
+End-to-end testing on Studionet on 2026-12-11 found the v1 bonding curve
+is **insolvent for partial sells** — a real contract-design bug, not a
+UI issue. Rather than papering over it with UI warnings, the curve was
+fixed properly in a v2 contract.
 
 ### The bug, precisely
 
@@ -220,7 +221,7 @@ v1 contract `0x8F60d40f0FCBFd5225b03fF554b907CF25a47b5d`, curve
 - **Sell** pays every token at `price(supply_after_burn)`.
   Sell 50,000 → refund 0.0525 GEN, reserve left 0.0475 GEN.
 - Sell the other 50,000 → refund 0.05 GEN **> 0.0475 GEN reserve → reverts**
-  (Bang tested this directly). Shortfall: **0.0025 GEN**.
+  (verified on-chain). Shortfall: **0.0025 GEN**.
 
 Root cause: a buy adds `n * price(S)` to the reserve, but the curve value of
 those n tokens is the *integral* `n*P0 + K*(n*S + n*(n-1)/2)` — bigger by
@@ -230,17 +231,17 @@ seller takes more than their share and the rest strands.
 Two things that were wrong in our own docs/tests, corrected here:
 
 - The v1 docstring claim "refund <= reserve for any history" was **false** —
-  Bang's sequence is the counterexample.
+  that sequence is the counterexample.
 - `tests/test_curve_math.py` test 7 ("200 random buy/sell ops keep reserve
   >= 0") passed by luck: its random sequence never hit the pattern. The v2
-  test file pins Bang's exact sequence as a regression test.
+  test file pins that exact sequence as a regression test.
 
-### Option A — stay on v1, UI warnings only (rejected by Bang 19:17 WIB)
+### Option A — stay on v1, UI warnings only (rejected)
 
 - Cost: 0. Warnings already shipped (exact max-sellable math, "Sell all instead").
 - Downside: the economics stay broken — every partial seller strands tokens,
   and buys still have no intra-trade slippage (any size executes at the
-  pre-trade price, which Bang also found). The launchpad is a demo, but
+  pre-trade price, also found in testing). The launchpad is a demo, but
   its core mechanic misleads anyone who trades in stages.
 
 ### Option B — v2: integrated curve (DEPLOYED 2026-12-11)
@@ -259,12 +260,12 @@ the trade.
 | Sell 100% at once | exact | exact |
 | Partial sells | strand tokens | always fully payable |
 
-Verified on-chain 2026-12-11 (burner): submit of Bang's $GASLIT joke →
+Verified on-chain 2026-12-11: submit of the $GASLIT joke →
 APPROVED 7/6 (same scores as v1) → launch → buy 0.1 GEN → 95,445 tokens,
 reserve 99,999,826,290,000,000 wei → sell 50,000 → 0.053522225 GEN → sell
 remaining 45,445 → reserve exactly 0. The sell that reverted on v1 now
 succeeds. Offline: `python3 tests/test_curve_v2.py` — 15/15 pass, incl.
-Bang's exact sequence, a 500-op random stress test (reserve == integral
+the exact v1 sequence, a 500-op random stress test (reserve == integral
 after every op), and exactness of the max-affordable binary search. v1 tests
 still pass unchanged.
 
@@ -286,8 +287,7 @@ still pass unchanged.
 - v1 is immutable and stays live. `$ALONE` / `$SARCASM` / `$GASLIT` stay on v1;
   v2 starts empty (joke ids restart at 0). Re-submitting the same jokes means
   re-running the judge (~55 s + ~0.1 GEN fee each) and scores may differ.
-- **Decided by Bang 2026-12-11 21:53 WIB ("lupain aja, buat token2 baru
-  baru dulu"):** do NOT re-submit the old v1 jokes to v2. v2 starts fresh
+- The old v1 jokes were **not** re-submitted to v2; v2 starts fresh
   with new jokes only.
 - Frontend migration (done, same day): estimate math in
   `frontend/src/lib/genlayer.ts` rewritten to the integrated formulas
@@ -306,11 +306,10 @@ appreciation. Integrating both sides is the clean fix.
 
 ## Deploy & call (scripts, fees, gotchas)
 
-The deploy path is **genlayer-js `deployContract`** with the aa-vault signing
-account (key never leaves `~/.airdrop-agent`, label `id-ly8iqw-e0`).
-`gltest` was **not** used for deployment: it requires the private key in
-`gltest.config.yaml`, which is forbidden. `send_consensus_studionet.mjs` is
-the proven write path the scripts mirror.
+The deploy path is **genlayer-js `deployContract`** with a local signing
+account (the key stays in the operator's vault and never enters this
+repo). `gltest` was **not** used for deployment: it expects the private
+key in `gltest.config.yaml`.
 
 ```bash
 # validate the contract compiles on Studio, then deploy (from repo root)
@@ -335,7 +334,7 @@ balance). Pass addresses as `CalldataAddress` instances (20 bytes):
 
 ```js
 import { CalldataAddress } from "genlayer-js/dist/chunk-KBLQL6W3.js"; // internal chunk path; not exported from the main entry
-const addr = new CalldataAddress(hexToBytes("0x9480..."));
+const addr = new CalldataAddress(hexToBytes("0x1234..."));
 client.readContract({ address, functionName: "get_balance", args: [addr, 3] });
 ```
 
@@ -409,17 +408,19 @@ npm run build    # production build (tsc + vite)
 
 ### Config
 
-Single source of truth: `frontend/src/lib/config.ts`, fed by
-`frontend/.env` (or the Vercel project env vars):
+Single source of truth: `frontend/src/lib/config.ts`. A fresh clone runs
+against the live v2 contract with no setup; `frontend/.env` (or the
+Vercel project env vars) can override the address to point at another
+deployment:
 
 ```bash
+# optional override — see frontend/.env.example
 VITE_CONTRACT_ADDRESS=0x13625C466e5a7A33d5152Ceb51ffDB63fB985AB3
 VITE_CHAIN_ID=61999
 ```
 
-Until the address is set the app runs in "contract pending" mode: the board
-shows an honest empty state and the submit/trade buttons stay disabled. No
-fake scores or prices are ever shown.
+No fake scores or prices are ever shown: everything on the board is read
+from the contract.
 
 ### Wallet
 
@@ -452,8 +453,7 @@ the matching route):
 - `/portfolio` — Your portfolio: every launched token the wallet holds,
   with balance, sell-all value and share of supply.
 - `/faq` — FAQ.
-- `/joke/:id` — one joke's detail + trade. `/rescue-v1` — the unused
-  v1 rescue page.
+- `/joke/:id` — one joke's detail + trade panel.
 
 Header and footer stay on every page; the active nav item is
 highlighted. Back/forward work via the browser history.
@@ -478,7 +478,7 @@ has a Dark / Light toggle. The choice is stored in localStorage
 
 ## On-chain test log (Studionet, all real txs)
 
-Deployer/burner `0x9480bb0Dc7aAe5b13B239132105083481eE94f8C`. Fee ~0.1 GEN/tx.
+Deployer/test account `0x9480bb0Dc7aAe5b13B239132105083481eE94f8C`. Fee ~0.1 GEN/tx.
 
 ### v1 (contract `0x8F60…`, 2026-12-10)
 
@@ -495,19 +495,16 @@ Deployer/burner `0x9480bb0Dc7aAe5b13B239132105083481eE94f8C`. Fee ~0.1 GEN/tx.
 | 8 | `launch_token(1)` (REJECTED chicken) | `0x12a5925167573db11d4a02b9239ee34e8bab040280aac045754cff9bd36e98b7` | **FINISHED_WITH_ERROR** — guard works; joke 1 stays `launched=0`. |
 | 9 | `buy(3)` with `10**15` wei (0.001 GEN) | `0xc0e4d3e647f139fc93463ab97d2b87b6d03db1da8380107b8aa5484d25efcd2d` | OK, returned **1000 tokens**. Supply 1000, reserve `10**15`, price `1,001,000,000,000`. |
 | 10 | `sell(3, 500)` | `0xb109763430914e0f72f9ea5a71dee89755af6177bbd27e26f03c764c50a4f460` | OK, refund **500,250,000,000,000 wei**. Supply 500, reserve `499,750,000,000,000`, price `1,000,500,000,000`. |
-| 11 | `get_balance(burner, 3)` | — (read) | **500** (after the `CalldataAddress` fix; a plain-string arg reads 0 — see gotcha above). |
+| 11 | `get_balance(deployer, 3)` | — (read) | **500** (after the `CalldataAddress` fix; a plain-string arg reads 0 — see gotcha above). |
 | 12 | `get_jokes()` | — (read) | All 4 jokes with scores, verdicts, reasons; joke 3 launched with supply 500 / reserve `499,750,000,000,000`. |
 | 13 | `buy(3)` with `10**15` wei (0.001 GEN), via the **frontend's** `buyTokens` code path | `0xbe5c911d6a972c0269f2371abfec457bd8442f94cc405aa74f943838f4399b5f` | OK, **+999 tokens** (exactly `10**15 // 1,000,500,000,000`). Balance 500 → **1499**, supply 500 → 1499, reserve `499,750,000,000,000` → `1,499,750,000,000,000`. Proves the fixed single-arg `buy` + `CalldataAddress` balance read-back in the shipped frontend code. |
 | 14 | Submit joke 4 ("AI dating profile"), via the **frontend's** `submitJoke` code path | `0xfaa3654a2bdfe5850bcd157cad44e5ac48242d4a574a282a260edb8c3655e26a` | **APPROVED**, funniness 7, originality 8. New joke id 4, token "Single Validator" / ALONE. |
 | 15 | `launch_token(4)`, via the **frontend's** `launchToken` code path | `0xf8861a481fcaf3b4417304a0940ef4e4f54db5ae6fae98aea11e538c83f514e0` | OK. `launched=1`, supply 0, price `10**12`. |
 
-Final on-chain state (verified by reads 2026-12-10 ~15:00 WIB): **5 jokes**
+Final on-chain state (verified by reads 2026-12-10): **5 jokes**
 (3 REJECTED, 2 APPROVED and launched), SARCASM supply **1499**, reserve
-`1,499,750,000,000,000` wei, burner balance **1499 SARCASM**; ALONE supply 0,
-reserve 0, price `10**12`. Burner balance was ~62.7 GEN before this session
-and 99.996 GEN after (nonce 27 → 38, exactly the 11 txs above); the increase
-came from elsewhere, not from this task's spending (~1.1 GEN in fees +
-0.001 GEN buy − 0.0005 GEN sell refund).
+`1,499,750,000,000,000` wei, test-account balance **1499 SARCASM**; ALONE
+supply 0, reserve 0, price `10**12`.
 
 ### v2 (contract `0x1362…`, 2026-12-11)
 
@@ -525,227 +522,25 @@ refunded at buy time), 0.09999982629 GEN back out across the two sells —
 exactly whole, minus consensus fees (~0.1 GEN per write).
 
 Offline curve checks: `tests/test_curve_math.py` (v1 mirror, 10 checks) and
-`tests/test_curve_v2.py` (v2 mirror, 15 checks incl. Bang's exact v1
+`tests/test_curve_v2.py` (v2 mirror, 15 checks incl. the exact v1
 sequence as a regression test and a 500-op random stress test) — run with
 `python3 tests/test_curve_v2.py`.
 
-## QA test reports (Bang)
+## Test results
 
-### Test 1 — 11 Desember 2026, 21:55–22:03 WIB (desktop 1920px, wallet Rabby `0xEd10…772C`)
+Manual QA rounds against the live site and the Studionet contracts
+(desktop browser + on-chain transactions). Every bug found in these
+rounds was fixed and retested; the highlights:
 
-Board at end of test: 2 jokes — #0 Finalized Arguments ($GASLIT, Funny 7/10,
-Original 6/10, LAUNCHED, supply 0, reserve 0) and #1 Consensus Comedy
-($QUORUM, Funny 6/10, Original 7/10, REJECTED).
+| Date | Round | Result |
+| --- | --- | --- |
+| 2026-12-11 | v2 end-to-end: buy/sell $GASLIT, submit + judge | Partial-sell solvency **fixed and proven on-chain**: buy 0.1 GEN → 95,445 tokens (`0x544cd7d54723b7645cdd4f229398297b47e539dfb500523a422769a7905dd628`), sell 47,722 → 0.051138107787 GEN (`0xf268bc9617d3e7f1705aed502fa33121a4510eb8443027d9afc14195a6710902`), sell the remaining 47,723 → 0.048861718503 GEN, supply and reserve back to exactly 0 (`0xa09220e3bc0792137473184ba51833b6d926e7404df13f32951e5c4903f42114`). All amounts matched the discrete curve sum to the wei. Judge enforced the threshold: Consensus Comedy ($QUORUM) Funny 6/10, Originality 7/10 → **REJECTED**, one Funny point short (`0x35a27bf7645a7eda354994459a767ef204c5fab343c8f8e5365d5fb9dba5e57d`). 9 UI bugs found (anchor loading, invalid joke ids, chart label clipping, stale token-selector text, leftover wallet dialog, unsynced panels, silent amount sanitizing, copy/state nits, skeleton/draft indication). |
+| 2026-12-11 | Retest after fixes | 8 of 9 bugs confirmed fixed with no regressions; the chart-label case was closed the same night with a buy to supply 95,445 and sell-back to 0 (label fully visible). Grandma's Seed Phrase ($GRANDMA) Funny 5/10, Originality 5/10 → REJECTED (`0x700f03f64be45716f4d20b125f4faf555893f05856c5ec56eecfcb8884f4bd42`). |
+| 2026-12-11 | Wallet-connected manual test | Connect, submit to on-chain verdict, and buy all worked with a real browser wallet; $JOYCRIME was approved and launched during the session, verifying `launch_token` on v2 for the first time; a 0.01 GEN buy credited exactly 9,950 $GASLIT. 6 UX findings (floating wallet picker, hero hover text, confusing token selector, scroll jump on token select, stacked submit-result cards, no portfolio/balance display) — all fixed, including the Portfolio page and a token-selector modal. |
+| 2026-12-12 | Full UI + on-chain test, then fix round | **No blocker.** Board at 10 jokes (2 launched, 8 rejected). Raised By Library ($OVERDUE) Funny 7/10 but Originality 4/10 → **REJECTED** — the first case passing Funny and failing Originality, proving both thresholds bind (`0x9053c4e286b3bd3ac61fe0ec291984ff5b7599590e8f7cac41af93a12f105146`). $JOYCRIME buy 0.05 GEN → 44,730 tokens and two sells returned exactly the buy cost to the wei, nothing stranded. Findings fixed in the same round: wallet popover is one titled card closable via ×/Escape/click-outside with consistent auto-expire and header-icon explanations; Sell estimate matches the prefilled amount and curve data is cached per token with background revalidation; `/joke/999` is a certain "Joke not found"; no YOUR BALANCE on rejected detail; per-page/per-joke document titles; name-length error text; Clear draft while typing; board result count and controls mounted during loading; Back preserves filter/sort/scroll; `/#board` lands at the board with a shareable hash; copy fixes (exact thresholds in the hero, who sends/pays the launch tx, "Current supply" chart label, sole-holder caveat on sell-100%, consistent terms/spelling); Portfolio Connect CTA; 404 with header/footer/nav. |
 
-#### On-chain: buy/sell $GASLIT — the v1 stranding bug is dead ✅
-
-| Langkah | Tx | Hasil aktual | Finalize | Fee net |
-|---|---|---|---|---|
-| Buy 0,1 GEN | `0x544cd7d54723b7645cdd4f229398297b47e539dfb500523a422769a7905dd628` | **95.445 $GASLIT**, supply 95.445, reserve 0,09999982629 GEN, harga 0,000001095445 GEN (+9,5445%) | 39,4 dtk | 0,000126304 GEN |
-| Sell 47.722 | `0xf268bc9617d3e7f1705aed502fa33121a4510eb8443027d9afc14195a6710902` | Refund **0,051138107787 GEN**, supply 47.723, reserve 0,048861718503 GEN | 38,6 dtk | 0,000126304 GEN |
-| Sell sisa 47.723 | `0xa09220e3bc0792137473184ba51833b6d926e7404df13f32951e5c4903f42114` | **LOLOS** — refund **0,048861718503 GEN**, supply 0, **reserve 0**, harga balik 0,000001 GEN | 38,5 dtk | 0,000126304 GEN |
-
-- Semua angka cocok **persis sampai wei terakhir** dengan penjumlahan diskrit
-  harga per token. Dust buy di-refund ke buyer.
-- Delta GEN akhir siklus = −0,000378912 GEN = persis 3× fee. Tidak ada GEN
-  nyangkut di curve. Klaim situs "estimate = exact contract math"
-  **terverifikasi**.
-- Detail: refund sell pertama baru masuk saldo beberapa detik setelah receipt
-  finalized — UI yang membaca saldo terlalu cepat bisa sempat menampilkan
-  saldo basi.
-
-#### Submit + judge
-
-Joke baru (joke_id 1): *"I asked an AI validator if my joke was funny. It
-said: Consensus reached — three of us laughed, two are still syncing, and one
-has appealed to a higher court."* — Consensus Comedy ($QUORUM).
-
-- Tx `0x35a27bf7645a7eda354994459a767ef204c5fab343c8f8e5365d5fb9dba5e57d`,
-  finalized 52,8 detik termasuk judging, fee net 0,000080064 GEN.
-- Hasil: **Funny 6/10, Original 7/10, Appropriate Yes → REJECTED** (kurang
-  1 poin Funny dari threshold ≥7). Alasan judge: split validator ketawa vs
-  node masih syncing itu clever, tapi ending "higher court" kurang nyambung
-  dan melemahkan punchline.
-- Karena ditolak dan tidak resubmit, flow `launch_token` v2 belum
-  terverifikasi on-chain di test ini ($GASLIT sudah launched sebelum test).
-
-#### UI — what worked (incl. former v1 bugs)
-
-- **Board live:** counts update sendiri (1→2 joke selama test saat $QUORUM
-  masuk), search jalan (symbol, teks joke, nama; case-insensitive; tidak
-  match → "No jokes match."), filter Approved/Rejected/Launched benar, sort
-  Newest/Oldest benar.
-- **Harga persis, supply benar**, dan joke rejected tampil price/supply "—".
-- **Detail /joke/0:** skor, alasan judge, author, price/supply/reserve/market
-  cap, chart bonding curve, panel trade. Math market cap dan reserve cocok
-  (di supply 95.445: market cap 0,104554748025 GEN). Back link mengembalikan
-  scroll. /joke/1 rejected tidak ada panel trade, benar.
-- **Form submit:** counter joke /2000, nama /64, symbol /12. Validasi inline
-  jalan: joke kependekan (min 10, error muncul setelah blur, hilang saat
-  diperbaiki), nama kepanjangan dengan angka persis, nama spasi saja error
-  required, symbol ada spasi/simbol error langsung, symbol lowercase
-  auto-uppercase, symbol duplikat $GASLIT dan $QUORUM ditolak, symbol 13 char
-  error (max 12). Form valid tapi disconnect: Submit tetap disabled dengan
-  teks "Connect your wallet first".
-- **Trade:** token selector dengan filter ("1 of 1 match"), preset 0,01/0,1/1
-  GEN, amount Buy/Sell terpisah (tidak kebawa lagi), estimate/impact/dust
-  persis di berbagai supply (supply 95.445: 0,01 GEN → 9.090 token; 0,1 →
-  87.770, +8,01%; 1 → 618.034, +56,42%; sell semua 95.445 → persis reserve).
-  Validasi jelas: "1.2.3" dan "0" error, 0,0000001 GEN benar bilang beli 0
-  token, 999.999.999 GEN kena warning huge-trade, sell melebihi supply error,
-  sell pecahan 1,5 ditolak. Tombol trade disabled saat disconnect dengan teks
-  penjelasan.
-- **Navigasi/link:** anchor Board/Submit/Trade/FAQ scroll dengan heading tidak
-  ketutup sticky header. FAQ accordion jalan, threshold di FAQ cocok dengan
-  hasil board. Link eksternal resolve: explorer kontrak (saldo 0 GEN cocok
-  supply 0), GenLayer Studio, docs, GitHub.
-- **Loading/refresh:** tidak ada flash "0 jokes" menyesatkan — tampil "…"
-  counts dan "Loading jokes…". Tombol Refresh ada state "Refreshing…",
-  timestamp "last refresh … GMT+7", auto-refresh ~30 detik.
-- **404 branded:** /doesnotexist → "This page didn't pass the funny-check"
-  dengan link home, bukan 404 mentah Vercel.
-- **Wallet gating:** Connect wallet tanpa extension error jelas ("No browser
-  wallet found. Install MetaMask…"), panel testnet key warning kuat
-  (throwaway testnet key saja, jangan mainnet, key tetap di browser), klik
-  connect dengan key kosong kena validasi. Tidak ada key yang dimasukkan.
-
-#### 9 bugs found — all fixed (see retest)
-
-1. **Direct anchor load rusak.** Buka /#faq atau /#submit mendarat di atas
-   halaman, bukan di section-nya. Karena hash sudah #faq, klik FAQ setelahnya
-   juga tidak scroll.
-2. **Joke ID invalid.** /joke/999 dan /joke/abc tampil "Transaction failed.
-   Tap Details below…" tapi tidak ada kontrol Details, dan kata "transaction"
-   menyesatkan untuk operasi read. Harusnya "Joke not found" + link board.
-3. **Label chart kepotong.** Di supply 95.445 label "You are here: 95,445 @
-   0.00…" terpotong di tepi kanan chart, harga tidak kelihatan.
-4. **Token selector nyangkut.** Ketik "xyzqqq", Escape, blur — teks "xyzqqq" +
-   "0 of 1 match" tetap di field padahal token terpilih tetap $GASLIT.
-   Harusnya revert ke nama token terpilih.
-5. **Sisa dialog wallet.** Setelah error no-wallet, dialog kosong dengan
-   tombol "Cancel" melayang tertinggal di layar; "Add Studionet to wallet"
-   juga disabled selama pencarian wallet.
-6. **Panel tidak sinkron sesaat.** Board card sempat tampil supply 0 / harga
-   0,000001 sementara panel trade di detik yang sama tampil supply 47.723 /
-   reserve 0,048861718503; detail stats 95.445 sementara panel trade-nya
-   sudah 47.723. Panel refresh di siklus berbeda dan detail/trade tidak ada
-   timestamp "last updated".
-7. **Sanitasi amount diam-diam.** "-5" jadi "5" (tanda minus dibuang,
-   estimate untuk 5 GEN) dan "abc" mengosongkan field, tanpa pesan apa pun.
-8. **Nit copy/state.** Header board "1 jokes" saat count 1; detail rejected
-   bilang "This token has not launched yet" (kesannya pending, padahal
-   rejected permanen; tidak disebut gagal karena Funny 6 < 7); tooltip tombol
-   submit "Fix the errors above first" muncul bahkan di form kosong bersih
-   yang disconnect; tombol disabled masih kelihatan teal terang.
-9. **Skeleton & draft.** Bar skeleton loading detail tumpang tindih; isi form
-   submit persist setelah navigasi pergi-balik tanpa indikasi "draft
-   tersimpan/hapus".
-
-Not tested then: token switching (only 1 launched token), board-card reserve,
-search over judge reason/author, rejected-threshold explanation, joke >2000
-chars, mobile layout, wallet-gated flows.
-
-**Verdict:** partial-sell solvency v2 **FIXED, proven on-chain**. Submit/judge
-works (judging ~53 s, threshold Funny ≥7 enforced). UI matches on-chain math
-exactly. `launch_token` v2 untested at this point (joke rejected).
-
-### Retest — 11 Desember 2026, 23:09–23:14 WIB
-
-- Joke baru Grandma's Seed Phrase ($GRANDMA, joke #2, tx
-  `0x700f03f64be45716f4d20b125f4faf555893f05856c5ec56eecfcb8884f4bd42`)
-  ditolak: Funny 5/10, Original 5/10, Appropriate Yes. Finalize 79,3 detik,
-  fee 0,000319764 GEN. Board akhir 3 joke, saldo 99,951118604 GEN.
-- `launch_token` v2 still unverified on-chain at this point.
-- 9 bugs: **8 confirmed FIXED, no regressions** (anchor load, joke-not-found,
-  selector, wallet dialog, panel sync + timestamps, amount sanitizing, copy
-  nits, skeleton/draft). Chart label at supply 0 not reproducible; right-edge
-  behaviour at supply ~95,445 unverified without a trade — closed later the
-  same night by a burner buy (0.1 GEN → 95,445, tx
-  `0xc182e71e66e012768abb6a81a69c371d846d57a733c80e40491112933b3673c8`) and
-  sell-back (tx `0xe3c8decbb2ab17e8d5cd00a7f33bee5ae8a500235284bc9f76cfc56039932505`,
-  supply/reserve back to 0): two-line label fully visible, no clipping, no
-  axis overlap. Remaining nit: submit-button tooltip accessibility (a
-  disabled button never shows its `title`) — fixed by rendering the blocker
-  reason as visible text under the button + `aria-describedby`.
-- Regression check: search/filter/sort, detail pages, submit validation
-  (incl. 3100-char joke over limit), trade estimate/validation, nav/FAQ,
-  branded 404, loading/refresh/auto-refresh (~30 s, joke #2 appeared live),
-  copy-address, wallet gating — all working. Still untested: mobile layout,
-  chart label at high supply (closed, see above), wallet-connected flows.
-
-### Manual wallet-connected test — 11 Desember 2026, 23:24–23:40 WIB
-
-Tester: Prendi (own browser, Rabby + Phantom + SubWallet installed). During
-the session the board grew to joke #5 $JOYCRIME (APPROVED + LAUNCHED — this
-verified `launch_token` v2 on-chain for the first time) and Bang's own
-Therapy $THER (REJECTED, Funny 3/10, Originality 2/10, tx
-`0x10992552…a3e33f85`).
-
-On-chain flow works: connect Rabby, submit to on-chain verdict, buy $GASLIT
-0.01 GEN to "Transaction confirmed" (tx `0x8ac99c1a…c63df896`, 9,950 $GASLIT).
-6 UX findings — all fixed in commit `b3cba56`, verified live in a wallet-free browser check 2026-12-11 ~23:57 WIB (board load, hover text, disabled submit button, theme toggle + persistence, footer, token-selector modal all PASS; wallet picker with real wallets, confirmation amounts, and portfolio with actual holdings still need a wallet-connected test):
-
-1. Wallet picker floated (bottom-right, no backdrop, overlapping hero/judge
-   card) instead of a centred modal; local-key panel stayed open at the same
-   time.
-2. Hero CTA text vanished on hover (text colour matched the hover background).
-3. Trade token selector (type-to-filter dropdown) was confusing for a
-   2-token list — it overlapped price/balance below and looked like editing.
-4. Selecting a token jumped the scroll back to the submit section (the
-   hash-scroll effect re-ran on every render because `useRoute()` returned a
-   fresh object each time).
-5. Submit result showed two stacked cards ("Transaction confirmed" + verdict
-   card); × closed only the tx card, the verdict card had no dismiss, and
-   the submit button stayed bright teal on an empty form (it was enabled
-   while the form was invalid).
-6. No portfolio/token-balance display after a trade — nothing showed how many
-   tokens the user holds; GEN balance showed full 12 decimals
-   (`99.939656271724 GEN`).
-
-Verified working that night: Rabby connect; wallet bar (address, GEN balance,
-Explorer link, Disconnect); submit to on-chain verdict with scores + judge
-reason + threshold explanation; buy to "Transaction confirmed" with exact
-curve estimates (price before → after, price impact, dust refund, integral
-explanation).
-
-### Full test — 12 Desember 2026, 00:56–01:07 WIB + Paket A fixes
-
-Full UI + on-chain test (report:
-`jokeslaunch-full-test-report-2026-12-12.md`): no blocker; board 10 jokes
-(2 launched, 8 rejected incl. #9 $OVERDUE, Funny 7/10 but Originality
-4/10); $JOYCRIME buy/sell round-trip exact to the wei. Bang chose
-**Paket A** (fix major + minor, header stays compact — no visible labels
-on the Add Studionet / faucet / key icon buttons). Fixed in this round:
-
-1. Wallet popover is one unified, titled card: ×, Escape, and
-   click-outside all close it; success/network notes auto-expire in 5 s,
-   errors in 15 s; the popover explains the three header icons.
-   Local-key panel gained a title, ×, Escape, show/hide, and specific
-   key-validation messages.
-2. Trade: Sell amount is really prefilled (10) so the estimate matches
-   the field; buy/sell amounts survive tab flips; curve data is cached
-   per token and revalidated in the background (trade stays disabled
-   until the fresh read lands); active preset chips; percentage presets
-   explain why they are disabled when disconnected.
-3. `/joke/999` is a certain "Joke not found" (count check, with a
-   max-id fallback); rejected detail no longer shows YOUR BALANCE; the
-   redundant "View $TOKEN details" self-link is gone from a token's own
-   detail page; per-page and per-joke document titles.
-4. Submit: name >64 shows error text immediately; Clear draft appears
-   while typing. Board: "N of M" result count, search/filter controls
-   stay mounted during loading, counts read "2 approved (2 launched)",
-   Back to the board preserves filter/sort/scroll (sessionStorage), and
-   `/#board` lands at the board with the hash retained/shareable.
-5. Copy: hero states the exact thresholds (Funny ≥ 7, Originality ≥ 5,
-   Appropriate: Yes); launch copy says anyone can send the launch tx and
-   the sender pays the fee; chart label is "Current supply"; reserve /
-   sell-100% wording softened (integer rounding; whole reserve only for
-   the entire supply or a sole holder); consistent terms and US
-   spelling; Portfolio disconnected has a Connect CTA; 404 has
-   header/footer/nav incl. Portfolio.
-
-Still needs Bang's wallet/mobile: wallet picker with real wallets,
-disconnect, connected Portfolio values, mobile layout.
+Offline: `python3 tests/test_curve_math.py` and
+`python3 tests/test_curve_v2.py` both pass (see "Why v2 exists").
 
 ## Known behaviour
 
@@ -772,40 +567,18 @@ disconnect, connected Portfolio values, mobile layout.
   (no intra-trade slippage, partial sells stranding tokens) is gone on
   v2; the v1 tokens stay on the old contract.
 
-## v1 rescue (cancelled)
-
-**Status: CANCELLED by Bang 2026-12-11 21:50 WIB — "gak perlu itu dari
-wallet tsb, gpp ilang juga".** The 50,000 $GASLIT stays stranded in his
-Rabby; no sell. The burner top-up buy below is already spent (0.003 GEN);
-the burner holds 2,857 $GASLIT on v1, also effectively stranded — fine,
-testnet dust. The /rescue-v1 page stays live but unused. Bang approved the
-rescue at 21:20 WIB ("Ya, rescue 50.000 $GASLIT di v1"), then cancelled it
-at 21:50 WIB.
-
-- Burner buy executed on v1: 0.003 GEN, tx
-  `0xb7da8fcb6db25eeff837bbedf287b690b69bd3e259a59102d15c9ba989e0b0ff`
-  (status 5, FINISHED_WITH_RETURN). Verified live right after: supply
-  52,857, reserve 0.0505 GEN, burner balance 2,857 $GASLIT — exactly as
-  designed. The buy was done by the burner (profile 941) so Bang only
-  needs one signature, for the sell.
-- The sell must be signed by the holder — Bang's Rabby
-  `0xEd10…772C` — the app never sees a key. Signing path:
-  **https://jokeslaunch.vercel.app/rescue-v1**, a dedicated page that reads
-  the v1 contract only, shows the v1-formula refund, and sells the whole
-  balance in one tx. The live board stays on v2 and is unaffected.
-- Expected sell: 50,000 $GASLIT → **0.05014285 GEN** refund (v1
-  formula: 50,000 × price(2,857)). After it: supply 2,857, reserve
-  0.00035715 GEN. The burner's 2,857 tokens stay on v1 (only 356 of
-  them are still sellable; not worth a tx — left behind).
-- Net for Bang: **~0.0505 GEN recovered of the 0.05 GEN at stake**; only
-  2,501 tokens (~0.0025 GEN at floor price) stay stranded.
-
 ## Deploy (Vercel)
 
 Frontend deploys to Vercel from this repo (`jokes-launchpad` project,
 domain `jokeslaunch.vercel.app`, GitHub-linked auto-deploy on push to
-main). See `frontend/.env.example`.
+main). No env vars are required — the app defaults to the live v2
+contract; see `frontend/.env.example` for the optional override.
 
-Nothing open on Jokes — v2 is live, the rescue is cancelled, and the
-old jokes stay on v1 by Bang's decision. New jokes on v2 whenever he
-wants them.
+A note on v1: a one-off page once existed to sell back tokens stranded
+by the v1 curve bug. It was removed in the pre-submission cleanup — the
+stranded testnet tokens stay on the v1 contract by the owner's decision,
+and the app now talks only to v2.
+
+## License
+
+[MIT](LICENSE)

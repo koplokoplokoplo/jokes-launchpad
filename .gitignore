@@ -4,8 +4,8 @@ dist/
 frontend/.env
 frontend/.env.local
 
-# Run artifacts (tx hashes, deploy logs, fee noise) — all recorded in
-# CONTRACT.md / V2_DESIGN.md / QA_V2_TEST_REPORT.md, never commit again
+# Run artifacts (tx hashes, deploy logs, fee noise) — the ones that
+# matter are recorded in README.md, never commit these again
 /*.log
 /*.hash
 /*.err

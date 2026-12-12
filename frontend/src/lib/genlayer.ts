@@ -23,7 +23,7 @@
  *   get_token(joke_id) -> JSON string (price, supply, reserve, launched)
  *   get_balance(user, joke_id) -> int
  *
- * Two genlayer-js gotchas, both fixed here and documented in CONTRACT.md:
+ * Two genlayer-js gotchas, both fixed here (see README "Deploy & call"):
  *   1. Views return JSON *strings*, not dicts — read() JSON.parses them.
  *   2. Address args must be CalldataAddress instances (20 bytes); a plain
  *      "0x..." string is encoded as a string and never equals a stored
@@ -43,12 +43,7 @@ import { studionet } from 'genlayer-js/chains'
 import { CalldataAddress } from 'genlayer-js/types'
 import type { Account, Address } from 'viem'
 import { hexToBytes, parseUnits } from 'viem'
-import {
-  CHAIN_ID,
-  CONTRACT_ADDRESS,
-  CONTRACT_CONFIGURED,
-  GEN_DECIMALS,
-} from './config'
+import { CHAIN_ID, CONTRACT_ADDRESS, GEN_DECIMALS } from './config'
 
 export type { Address }
 
@@ -285,36 +280,17 @@ export function normalizeToken(raw: unknown): TokenInfo {
 // Reads
 // ---------------------------------------------------------------------------
 
-function requireContract(): `0x${string}` {
-  if (!CONTRACT_CONFIGURED || !CONTRACT_ADDRESS) {
-    throw new Error(
-      'Contract address not configured yet — set VITE_CONTRACT_ADDRESS.',
-    )
-  }
-  return CONTRACT_ADDRESS
-}
-
-async function read(
-  functionName: string,
-  args: unknown[] = [],
-): Promise<unknown> {
-  return readAt(requireContract(), functionName, args)
-}
-
 /**
- * Read a view from ANY contract address. The v1 rescue page
- * (/rescue-v1) reads the superseded v1 contract (0x8F60…), which the
- * main flows never touch — hence the address parameter instead of
- * requireContract(). JSON-string views are parsed exactly like read().
+ * Read a view from the configured contract. JSON-string views are
+ * parsed before returning (see gotcha 1 in the file header).
  */
-export async function readAt(
-  address: `0x${string}`,
+async function read(
   functionName: string,
   args: unknown[] = [],
 ): Promise<unknown> {
   const client = getReadClient()
   const out = (await client.readContract({
-    address,
+    address: CONTRACT_ADDRESS,
     functionName,
     args: args as never,
   })) as unknown
@@ -329,28 +305,6 @@ export async function readAt(
     }
   }
   return out
-}
-
-/** get_token(jokeId) from any contract address (v1 rescue page). */
-export async function fetchTokenAt(
-  address: `0x${string}`,
-  jokeId: number,
-): Promise<TokenInfo> {
-  return normalizeToken(await readAt(address, 'get_token', [jokeId]))
-}
-
-/** get_balance(user, jokeId) from any contract address (v1 rescue page). */
-export async function fetchBalanceAt(
-  address: `0x${string}`,
-  user: Address,
-  jokeId: number,
-): Promise<bigint> {
-  return toBig(
-    await readAt(address, 'get_balance', [
-      new CalldataAddress(hexToBytes(user)),
-      jokeId,
-    ]),
-  )
 }
 
 /** All jokes, newest first. Probes get_jokes(), falls back to count + get_joke(i). */
@@ -477,9 +431,8 @@ async function estimateFeesFor(
   functionName: string,
   args: unknown[],
   value?: bigint,
-  address?: `0x${string}`,
 ) {
-  const target = address ?? requireContract()
+  const target = CONTRACT_ADDRESS
   // Per-write estimate is the recommended route; the generic estimate
   // with 3 initial validators is the proven fallback (Portal math:
   // feeValue ~100000000000010352).
@@ -524,24 +477,16 @@ export async function writeAndFinalize(
   opts: {
     value?: bigint
     onProgress?: (p: TxProgress) => void
-    /**
-     * Override the target contract. Default is the configured (v2)
-     * contract; the v1 rescue page passes the v1 address here so the
-     * same fee estimation + decision-wait lifecycle is reused instead
-     * of being duplicated for one page.
-     */
-    address?: `0x${string}`
   } = {},
 ): Promise<WriteResult> {
   const client = getWriteClient(w)
-  const target = opts.address ?? requireContract()
+  const target = CONTRACT_ADDRESS
   const fees = await estimateFeesFor(
     client,
     w,
     functionName,
     args,
     opts.value,
-    target,
   )
   const hash = (await client.writeContract({
     account: sdkAccount(w) as never,
@@ -759,7 +704,7 @@ export async function sellTokens(
 //     formatTokenCount / parseTokenCount, never through formatGen.
 // ---------------------------------------------------------------------------
 
-/** Bonding-curve constants, mirroring the contract (see CONTRACT.md). */
+/** Bonding-curve constants, mirroring the contract (see README "Bonding curve"). */
 export const CURVE_P0 = 10n ** 12n // 0.000001 GEN per token at supply 0
 export const CURVE_K = 1_000_000n // +0.000000000001 GEN per token of supply
 
@@ -1003,8 +948,6 @@ export function humanizeError(e: unknown): string {
     return 'Your wallet is on the wrong network — switch it to GenLayer Studionet (chain 61999) and try again.'
   if (/timeout|timed out/i.test(msg))
     return 'The network took too long to answer — the transaction may still finalize. Check the explorer before retrying.'
-  if (/not configured|VITE_CONTRACT_ADDRESS/i.test(msg))
-    return 'The Jokes contract is not deployed yet — check back once the address is wired in.'
   if (/UNDETERMINED|undetermined/i.test(msg))
     return 'Validators could not decide this transaction. It may need an appeal or a retry.'
   return 'Transaction failed — please try again.'

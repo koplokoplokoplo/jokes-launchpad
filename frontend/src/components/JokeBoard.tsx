@@ -9,7 +9,6 @@ import {
   type Joke,
   type TxProgress,
 } from '../lib/genlayer'
-import { CONTRACT_CONFIGURED } from '../lib/config'
 import { navigate } from '../lib/router'
 import type { WalletState } from './WalletBar'
 import { VerdictBadge } from './SubmitJoke'
@@ -136,7 +135,6 @@ export default function JokeBoard({
   }, [loaded])
 
   const load = useCallback(async () => {
-    if (!CONTRACT_CONFIGURED) return
     setLoading(true)
     setError('')
     try {
@@ -163,7 +161,6 @@ export default function JokeBoard({
   }, [load, refreshKey])
 
   useEffect(() => {
-    if (!CONTRACT_CONFIGURED) return
     const t = window.setInterval(() => void load(), 30_000)
     return () => window.clearInterval(t)
   }, [load])
@@ -244,19 +241,8 @@ export default function JokeBoard({
           })}
         </p>
       )}
-      {!CONTRACT_CONFIGURED && (
-        <div className="empty-state">
-          <p className="big-emoji">⏳</p>
-          <p>
-            <strong>No contract yet.</strong> The board will fill with jokes
-            the moment the Jokes contract is deployed and its address is wired
-            in. Nothing here is placeholder data — every joke below will be a
-            real on-chain submission with a real LLM verdict.
-          </p>
-        </div>
-      )}
-      {CONTRACT_CONFIGURED && error && <p className="field-error">{error}</p>}
-      {CONTRACT_CONFIGURED && loading && !loaded && (
+      {error && <p className="field-error">{error}</p>}
+      {loading && !loaded && (
         <div className="board-skeleton" aria-label="Loading jokes from the contract">
           <p className="muted small">Loading jokes from the contract…</p>
           {[0, 1, 2].map((i) => (
@@ -268,7 +254,7 @@ export default function JokeBoard({
           ))}
         </div>
       )}
-      {CONTRACT_CONFIGURED && loaded && jokes.length === 0 && !error && (
+      {loaded && jokes.length === 0 && !error && (
         <div className="empty-state">
           <p className="big-emoji">🎤</p>
           <p>
@@ -277,38 +263,36 @@ export default function JokeBoard({
           </p>
         </div>
       )}
-      {CONTRACT_CONFIGURED && (
-        <div className="board-filters">
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search jokes, names, symbols, judge reasons, authors…"
-            aria-label="Search jokes"
-          />
-          <select
-            value={verdictFilter}
-            onChange={(e) => setVerdictFilter(e.target.value as VerdictFilter)}
-            aria-label="Filter by verdict"
-          >
-            <option value="all">All verdicts</option>
-            <option value="approved">Approved</option>
-            <option value="rejected">Rejected</option>
-            <option value="launched">Launched</option>
-          </select>
-          <select
-            value={sort}
-            onChange={(e) => setSort(e.target.value as 'newest' | 'oldest')}
-            aria-label="Sort order"
-          >
-            <option value="newest">Newest first</option>
-            <option value="oldest">Oldest first</option>
-          </select>
-          <span className="board-result-count" aria-live="polite">
-            {loaded ? `${visible.length} of ${jokes.length}` : '…'}
-          </span>
-        </div>
-      )}
+      <div className="board-filters">
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search jokes, names, symbols, judge reasons, authors…"
+          aria-label="Search jokes"
+        />
+        <select
+          value={verdictFilter}
+          onChange={(e) => setVerdictFilter(e.target.value as VerdictFilter)}
+          aria-label="Filter by verdict"
+        >
+          <option value="all">All verdicts</option>
+          <option value="approved">Approved</option>
+          <option value="rejected">Rejected</option>
+          <option value="launched">Launched</option>
+        </select>
+        <select
+          value={sort}
+          onChange={(e) => setSort(e.target.value as 'newest' | 'oldest')}
+          aria-label="Sort order"
+        >
+          <option value="newest">Newest first</option>
+          <option value="oldest">Oldest first</option>
+        </select>
+        <span className="board-result-count" aria-live="polite">
+          {loaded ? `${visible.length} of ${jokes.length}` : '…'}
+        </span>
+      </div>
       <TxStatus
         progress={progress}
         error={txError}
@@ -319,7 +303,7 @@ export default function JokeBoard({
           setTxErrorDetail('')
         }}
       />
-      {CONTRACT_CONFIGURED && loaded && visible.length === 0 && jokes.length > 0 && (
+      {loaded && visible.length === 0 && jokes.length > 0 && (
         <div className="empty-state">
           <p>
             <strong>No jokes match.</strong> Try a different search or filter.
@@ -389,7 +373,7 @@ export default function JokeBoard({
                     e.stopPropagation()
                     void launch(j)
                   }}
-                  disabled={!wallet || launchingId !== null || !CONTRACT_CONFIGURED}
+                  disabled={!wallet || launchingId !== null}
                   title={!wallet ? 'Connect your wallet to launch' : 'Launch this token on the bonding curve'}
                 >
                   {launchingId === j.id ? 'Launching…' : '🚀 Launch token'}
