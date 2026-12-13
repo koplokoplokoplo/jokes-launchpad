@@ -3,9 +3,11 @@ import {
   fetchJokes,
   failedRules,
   humanizeError,
+  isConsensusFailure,
   launchToken,
   recordMyTx,
   submitJoke,
+  txHashFromError,
   type Joke,
   type TxProgress,
 } from '../lib/genlayer'
@@ -45,6 +47,31 @@ const NAME_MAX = 64
 const SYMBOL_MAX = 12
 const SYMBOL_RE = /^[A-Za-z0-9]+$/
 const DRAFT_KEY = 'jokes-launchpad:submit-draft'
+// A consensus-failed submit is persisted so the notice is still there
+// if the user navigates away and comes back to /submit. It is tied to
+// the draft it belongs to and cleared on dismiss or on a successful
+// submit, so a stale notice can never outlive its draft.
+const CONSENSUS_FAILED_KEY = 'jokes-launchpad:consensus-failed'
+
+type ConsensusFailed = { hash: string; joke: string; name: string; symbol: string; at: number }
+
+function loadConsensusFailed(): ConsensusFailed | null {
+  try {
+    const raw = window.localStorage.getItem(CONSENSUS_FAILED_KEY)
+    if (!raw) return null
+    const d = JSON.parse(raw) as Partial<ConsensusFailed>
+    if (typeof d.hash !== 'string' || typeof d.joke !== 'string') return null
+    return {
+      hash: d.hash,
+      joke: d.joke,
+      name: typeof d.name === 'string' ? d.name : '',
+      symbol: typeof d.symbol === 'string' ? d.symbol : '',
+      at: typeof d.at === 'number' ? d.at : 0,
+    }
+  } catch {
+    return null
+  }
+}
 
 function loadDraft(): { joke: string; name: string; symbol: string } {
   try {
@@ -93,12 +120,32 @@ export default function SubmitJoke({
   const [errorDetail, setErrorDetail] = useState('')
   const [result, setResult] = useState<Joke | null>(null)
   const [lastHash, setLastHash] = useState('')
+  // Consensus failure (validators disagreed, joke never saved). Restored
+  // from storage only when it belongs to the current draft, so a stale
+  // notice never appears next to an unrelated joke.
+  const [consensusFailed, setConsensusFailed] = useState<ConsensusFailed | null>(() => {
+    const saved = loadConsensusFailed()
+    if (!saved) return null
+    const d = loadDraft()
+    return d.joke === saved.joke && d.name === saved.name && d.symbol === saved.symbol
+      ? saved
+      : null
+  })
   const [usedSymbols, setUsedSymbols] = useState<Set<string>>(new Set())
   const [touched, setTouched] = useState({ joke: false, name: false, symbol: false })
   const [launching, setLaunching] = useState(false)
   const [launchProgress, setLaunchProgress] = useState<TxProgress | null>(null)
   const [launchError, setLaunchError] = useState('')
   const jokeRef = useRef<HTMLTextAreaElement>(null)
+
+  const dismissConsensusFailed = () => {
+    setConsensusFailed(null)
+    try {
+      window.localStorage.removeItem(CONSENSUS_FAILED_KEY)
+    } catch {
+      /* ignore */
+    }
+  }
 
   // One dismiss for the whole result: the tx status and the verdict
   // are a single card now (see below), so one × closes all of it.
@@ -110,6 +157,7 @@ export default function SubmitJoke({
     setLastHash('')
     setLaunchProgress(null)
     setLaunchError('')
+    dismissConsensusFailed()
   }
 
   const tryAnother = () => {
@@ -191,6 +239,7 @@ export default function SubmitJoke({
     setTokenSymbol('')
     setTouched({ joke: false, name: false, symbol: false })
     setDraftRestored(false)
+    dismissConsensusFailed()
     try {
       window.localStorage.removeItem(DRAFT_KEY)
     } catch {
@@ -207,6 +256,7 @@ export default function SubmitJoke({
     setErrorDetail('')
     setResult(null)
     setProgress(null)
+    dismissConsensusFailed()
     try {
       const { hash, joke } = await submitJoke(
         wallet,
@@ -237,8 +287,32 @@ export default function SubmitJoke({
       }
       setUsedSymbols((prev) => new Set(prev).add(symbolUpper))
     } catch (e) {
-      setError(humanizeError(e))
-      setErrorDetail(e instanceof Error ? e.message : String(e))
+      // Consensus failure gets the dedicated notice below, not the
+      // generic TxStatus error card. The draft is deliberately NOT
+      // cleared here (and stays in localStorage), so Try again
+      // resubmits the exact same joke, name and symbol.
+      if (isConsensusFailure(e)) {
+        const hash = txHashFromError(e)
+        const failed: ConsensusFailed = {
+          hash,
+          joke: jokeText.trim(),
+          name: tokenName.trim(),
+          symbol: symbolUpper,
+          at: Date.now(),
+        }
+        setConsensusFailed(failed)
+        if (hash) setLastHash(hash)
+        try {
+          window.localStorage.setItem(CONSENSUS_FAILED_KEY, JSON.stringify(failed))
+        } catch {
+          /* ignore */
+        }
+        setError('')
+        setErrorDetail('')
+      } else {
+        setError(humanizeError(e))
+        setErrorDetail(e instanceof Error ? e.message : String(e))
+      }
       setProgress(null)
     } finally {
       setBusy(false)
@@ -393,12 +467,67 @@ export default function SubmitJoke({
           {blocker}.
         </p>
       )}
+      {/* Consensus-failed notice. Before this, a submit whose
+          validators disagreed showed only a vague "transaction failed"
+          (or nothing at all when the joke simply never appeared on the
+          board) and the joke silently vanished. This is expected
+          GenLayer behaviour, not a contract bug: no state changed, the
+          joke was not saved, and the same draft can be resubmitted
+          verbatim. The draft is kept, the notice persists across
+          navigation (see CONSENSUS_FAILED_KEY), and Try again calls
+          the same submit handler. */}
+      {consensusFailed && (
+        <div className="consensus-notice" role="alert" aria-live="polite">
+          <div className="consensus-notice-head">
+            <strong>Consensus failed.</strong>
+            <button
+              className="tx-dismiss"
+              onClick={dismissConsensusFailed}
+              aria-label="Dismiss consensus failed notice"
+              type="button"
+            >
+              ×
+            </button>
+          </div>
+          <p>
+            The validators could not agree on a verdict, so this joke was
+            not saved. Nothing was charged beyond the submit fee. Your
+            joke, name and symbol are still in the form below, so you can
+            try again with the exact same draft.
+          </p>
+          {consensusFailed.hash && (
+            <p className="muted small">
+              Transaction ·{' '}
+              <a href={explorerTx(consensusFailed.hash)} target="_blank" rel="noreferrer">
+                {consensusFailed.hash.slice(0, 10)}…{consensusFailed.hash.slice(-8)}
+              </a>
+            </p>
+          )}
+          <div className="launch-notice-actions">
+            <button
+              className="btn btn-primary"
+              onClick={() => void submit()}
+              disabled={!wallet || busy || !valid}
+              type="button"
+            >
+              {busy ? 'Submitting…' : 'Try again'}
+            </button>
+            <button
+              className="btn btn-ghost btn-sm"
+              onClick={dismissConsensusFailed}
+              type="button"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
       {/* One result, one card. While the submit is in flight the
           TxStatus shows the lifecycle; once the verdict is known the
           verdict card carries the tx status too — the old code showed
           both stacked, and × closed only the tx card while the verdict
           card stayed with no dismiss and no next step. */}
-      {!result && (
+      {!result && !consensusFailed && (
         <TxStatus
           progress={progress}
           error={error}

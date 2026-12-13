@@ -1667,6 +1667,36 @@ select:disabled {
   margin-top: 12px;
 }
 
+/* ---------- Consensus-failed notice (submit page) ---------- */
+
+/* Same card language as the launch notice, in the aqua accent: the
+   validators disagreed, so the joke was never saved. Shown instead of
+   the generic "transaction failed" card. */
+.consensus-notice {
+  background: var(--surface-2);
+  border: 1px solid var(--aqua);
+  border-radius: 14px;
+  padding: 16px 18px;
+  margin: 16px 0;
+  font-size: 0.94rem;
+  line-height: 1.6;
+}
+
+.consensus-notice-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.consensus-notice p {
+  margin: 8px 0 0;
+}
+
+.consensus-notice .muted {
+  color: var(--muted);
+}
+
 /* ---------- Portfolio ---------- */
 
 .portfolio-list {

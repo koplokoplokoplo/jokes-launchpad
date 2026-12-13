@@ -521,8 +521,14 @@ export async function writeAndFinalize(
       : EXEC_NUMBER_TO_NAME[String(decision.txExecutionResult)] ??
         String(decision.txExecutionResult)
   if (statusName === 'UNDETERMINED') {
+    // Tag the error so the submit page can show the dedicated
+    // consensus-failed notice (with a Try again button) instead of a
+    // generic "transaction failed". This is expected GenLayer behaviour:
+    // the validators disagreed, 3 rotations were exhausted, and no
+    // state changed on-chain. There is no appeal path; resubmitting
+    // the same joke is the remedy.
     throw new Error(
-      `UNDETERMINED: validators could not reach consensus on this transaction (${hash}). No state changed on-chain and the fee was spent — retrying is the remedy.`,
+      `CONSENSUS_FAILED: validators could not reach consensus on this transaction (${hash}). No state changed on-chain and nothing was charged beyond the submit fee.`,
     )
   }
   if (
@@ -606,11 +612,24 @@ export async function submitJoke(
   })
   // submit_joke returns the joke id on-chain, but a write only returns the
   // tx hash — find the new joke by the count increment, then read it.
-  const jokes = await pollUntil(
-    () => fetchJokes(),
-    (list) => list.length > before,
-    { onTick: () => onProgress?.({ phase: 'reading-back', hash, note: 'Finalized. Reading back the LLM verdict from the contract…' }) },
-  )
+  // Neighbouring case: the tx finalizes but the joke never appears on
+  // the board. That is the consensus-failed outcome (validators
+  // disagreed, no state change) surfacing one step later than the
+  // UNDETERMINED decision above — treat it as the same failure, not a
+  // generic timeout or a success. The joke text, name and symbol are
+  // not burned, so the same draft can be resubmitted verbatim.
+  let jokes: Joke[]
+  try {
+    jokes = await pollUntil(
+      () => fetchJokes(),
+      (list) => list.length > before,
+      { onTick: () => onProgress?.({ phase: 'reading-back', hash, note: 'Finalized. Reading back the LLM verdict from the contract…' }) },
+    )
+  } catch {
+    throw new Error(
+      `CONSENSUS_FAILED: the submit transaction finalized (${hash}) but the joke was not found on the board afterwards. The validators could not agree on a verdict, so the joke was not saved. Nothing was charged beyond the submit fee.`,
+    )
+  }
   const joke =
     jokes.find((j) => j.text === jokeText && j.name === tokenName) ??
     jokes[0]
@@ -935,6 +954,25 @@ export function getMyTxs(jokeId?: number): MyTx[] {
   }
 }
 
+/**
+ * True when an error is a consensus failure: the validators could not
+ * agree on a verdict, so the tx finalized (or was decided UNDETERMINED)
+ * with no state change. The submit page uses this to show the dedicated
+ * consensus-failed notice with a Try again button instead of the generic
+ * "transaction failed" card. Detects both the tagged error thrown by
+ * writeAndFinalize / submitJoke and the raw SDK wording.
+ */
+export function isConsensusFailure(e: unknown): boolean {
+  const msg = e instanceof Error ? e.message : String(e)
+  return /CONSENSUS_FAILED|UNDETERMINED|MAJORITY_DISAGREE|NONDET_DISAGREE/i.test(msg)
+}
+
+/** Pull the 0x tx hash out of an error message, if one is embedded. */
+export function txHashFromError(e: unknown): string {
+  const msg = e instanceof Error ? e.message : String(e)
+  return msg.match(/0x[0-9a-fA-F]{64}/)?.[0] ?? ''
+}
+
 /** One short human line for a raw SDK/wallet error. Raw text goes in Details. */
 export function humanizeError(e: unknown): string {
   const msg = e instanceof Error ? e.message : String(e)
@@ -948,8 +986,8 @@ export function humanizeError(e: unknown): string {
     return 'Your wallet is on the wrong network — switch it to GenLayer Studionet (chain 61999) and try again.'
   if (/timeout|timed out/i.test(msg))
     return 'The network took too long to answer — the transaction may still finalize. Check the explorer before retrying.'
-  if (/UNDETERMINED|undetermined/i.test(msg))
-    return 'Validators could not decide this transaction. It may need an appeal or a retry.'
+  if (/CONSENSUS_FAILED|UNDETERMINED|MAJORITY_DISAGREE|NONDET_DISAGREE/i.test(msg))
+    return 'Consensus failed. The validators could not agree on a verdict, so this joke was not saved. Nothing was charged beyond the submit fee. Try again.'
   return 'Transaction failed — please try again.'
 }
 
