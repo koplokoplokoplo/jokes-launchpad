@@ -46,13 +46,14 @@ function ThemeToggle() {
   }
   return (
     <button
-      className="btn btn-ghost btn-sm"
+      className="btn btn-ghost btn-sm theme-toggle"
       onClick={toggle}
       aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
       title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
       type="button"
     >
-      {theme === 'dark' ? '☀️ Light' : '🌙 Dark'}
+      {theme === 'dark' ? '☀️' : '🌙'}{' '}
+      <span className="theme-toggle-label">{theme === 'dark' ? 'Light' : 'Dark'}</span>
     </button>
   )
 }
@@ -184,16 +185,18 @@ function Footer() {
   return (
     <footer className="footer">
       <p>
-        Jokes Launchpad · GenLayer Studionet (chain {CHAIN_ID}) ·{' '}
-        <a href={STUDIO_URL} target="_blank" rel="noreferrer">
+        <span className="footer-chunk">Jokes Launchpad</span> ·{' '}
+        <span className="footer-chunk">GenLayer Studionet (chain {CHAIN_ID})</span> ·{' '}
+        <a className="footer-chunk" href={STUDIO_URL} target="_blank" rel="noreferrer">
           GenLayer Studio
         </a>{' '}
         ·{' '}
-        <a href="https://docs.genlayer.com" target="_blank" rel="noreferrer">
+        <a className="footer-chunk" href="https://docs.genlayer.com" target="_blank" rel="noreferrer">
           GenLayer docs
         </a>
         {' · '}
         <a
+          className="footer-chunk"
           href="https://github.com/koplokoplokoplo/jokes-launchpad"
           target="_blank"
           rel="noreferrer"

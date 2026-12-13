@@ -1438,7 +1438,15 @@ select:disabled {
   font-size: 0.88rem;
   line-height: 1.7;
   text-align: center;
-  word-break: break-all;
+  /* Normal wrapping only: each logical chunk stays whole (see
+     .footer-chunk), so the footer wraps at separators instead of
+     splitting a chain id or a word mid-way. */
+}
+
+/* One logical footer chunk (brand, chain, or a link) never splits
+   across lines; the "·" separators between chunks are the wrap points. */
+.footer-chunk {
+  white-space: nowrap;
 }
 
 .footer p {
@@ -1453,7 +1461,56 @@ select:disabled {
   }
 
   .topbar {
-    gap: 12px;
+    gap: 8px;
+    padding: 10px 0;
+  }
+
+  /* Mobile header: brand + theme toggle + wallet cluster stay
+     proportional — smaller mark/name, icon-only theme toggle, compact
+     Connect pill and 28px wallet icon buttons, one line, no wrap. */
+  .brand {
+    gap: 8px;
+  }
+
+  .brand-mark {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+  }
+
+  .brand-name {
+    font-size: 1rem;
+  }
+
+  .theme-toggle {
+    padding: 7px 10px;
+  }
+
+  .theme-toggle-label {
+    display: none;
+  }
+
+  .walletbar--connect {
+    gap: 6px;
+  }
+
+  .walletbar--connect .btn-primary {
+    padding: 7px 12px;
+    font-size: 0.85rem;
+  }
+
+  .wallet-minis {
+    gap: 6px;
+  }
+
+  .wallet-icon-btn {
+    width: 28px;
+    height: 28px;
+  }
+
+  .wallet-icon-btn svg {
+    width: 14px;
+    height: 14px;
   }
 
   .topnav {
@@ -1468,6 +1525,39 @@ select:disabled {
   .panel {
     padding: 20px;
     border-radius: 16px;
+  }
+
+  /* Extra room for the pagination bar on narrow phones. */
+  .board-panel {
+    padding: 16px;
+  }
+
+  /* Mobile pagination: one line, never wrapping — 36px pills, 6px
+     gaps, and the first/last « » buttons hidden (‹ › plus numbers
+     are enough on a phone; they stay on desktop). */
+  .board-pagination {
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+
+  .board-page {
+    min-width: 36px;
+    height: 36px;
+    padding: 0 10px;
+    font-size: 0.92rem;
+  }
+
+  .board-page--nav {
+    width: 36px;
+  }
+
+  .board-page--first,
+  .board-page--last {
+    display: none;
+  }
+
+  .footer {
+    font-size: 0.82rem;
   }
 
   .hero {
@@ -1485,6 +1575,29 @@ select:disabled {
 
   .quote-box strong {
     font-size: 1.35rem;
+  }
+}
+
+/* Very narrow phones (~360px): the full pagination window
+   (‹ 1 … 4 5 6 … 9 ›) cannot fit at 36px, so pills shrink to 32px
+   with 5px gaps — still one line, no horizontal overflow. */
+@media (max-width: 380px) {
+  .board-pagination {
+    gap: 5px;
+  }
+
+  .board-page {
+    min-width: 32px;
+    height: 32px;
+    padding: 0 8px;
+  }
+
+  .board-page--nav {
+    width: 32px;
+  }
+
+  .board-page-ellipsis {
+    padding: 0;
   }
 }
 

@@ -466,7 +466,7 @@ export default function JokeBoard({
         <nav className="board-pagination" aria-label="Board pages">
           <button
             type="button"
-            className="board-page board-page--nav"
+            className="board-page board-page--nav board-page--first"
             onClick={() => goToPage(1)}
             disabled={page === 1}
             aria-label="First page"
@@ -511,7 +511,7 @@ export default function JokeBoard({
           </button>
           <button
             type="button"
-            className="board-page board-page--nav"
+            className="board-page board-page--nav board-page--last"
             onClick={() => goToPage(totalPages)}
             disabled={page === totalPages}
             aria-label="Last page"
