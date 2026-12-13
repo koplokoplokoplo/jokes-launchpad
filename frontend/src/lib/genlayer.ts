@@ -610,29 +610,81 @@ export async function submitJoke(
     hash,
     note: 'Finalized. Reading back the LLM verdict from the contract…',
   })
-  // submit_joke returns the joke id on-chain, but a write only returns the
-  // tx hash — find the new joke by the count increment, then read it.
-  // Neighbouring case: the tx finalizes but the joke never appears on
-  // the board. That is the consensus-failed outcome (validators
+  // Read-back identity rule: submit_joke returns the joke id on-chain
+  // (joke_id = len(self.jokes) before append), but a write only returns
+  // the tx hash — and the finalized decision/receipt exposes no return
+  // value (GenLayerTransaction has no return/output field; txDataDecoded
+  // is the call inputs, eqBlocksOutputs is opaque), so the id cannot be
+  // recovered from the tx. Identify OUR joke by scanning the RAW records
+  // only: every id in [before, currentCount) is read with fetchJoke(id)
+  // and must match the submitted text, name and symbol (trimmed, exactly
+  // as the contract stores them) AND, when the record carries a
+  // submitter, that submitter must be our wallet. A record in range with
+  // a different non-empty submitter never matches.
+  // The filtered board list (fetchJokes) must NEVER be used here: it
+  // drops hidden RST test records, so its length is raw-1 and a length
+  // comparison would report an accepted submission as unsaved, and a
+  // concurrent submission from another user could satisfy a length check
+  // or be returned as a fallback while our joke is not there yet.
+  // Neighbouring case: the tx finalizes but no matching record appears
+  // in the range. That is the consensus-failed outcome (validators
   // disagreed, no state change) surfacing one step later than the
   // UNDETERMINED decision above — treat it as the same failure, not a
   // generic timeout or a success. The joke text, name and symbol are
   // not burned, so the same draft can be resubmitted verbatim.
-  let jokes: Joke[]
+  const wantText = jokeText.trim()
+  const wantName = tokenName.trim()
+  const wantSymbol = tokenSymbol.trim()
+  const wantSubmitter = w.address.trim().toLowerCase()
+  const findMine = async (): Promise<Joke | null> => {
+    let count: number
+    try {
+      count = await fetchJokeCount()
+    } catch {
+      return null
+    }
+    for (let id = before; id < count; id++) {
+      let j: Joke
+      try {
+        j = await fetchJoke(id)
+      } catch {
+        continue // transient read error for one id: skip it, keep polling
+      }
+      if (!j.text) continue // empty/zero record: not readable yet, not a match
+      if (
+        j.text.trim() !== wantText ||
+        j.name.trim() !== wantName ||
+        j.symbol.trim() !== wantSymbol
+      ) {
+        continue
+      }
+      const submitter = (j.submitter ?? '').trim().toLowerCase()
+      if (submitter && submitter !== wantSubmitter) continue
+      return j
+    }
+    return null
+  }
+  let joke: Joke | null
   try {
-    jokes = await pollUntil(
-      () => fetchJokes(),
-      (list) => list.length > before,
-      { onTick: () => onProgress?.({ phase: 'reading-back', hash, note: 'Finalized. Reading back the LLM verdict from the contract…' }) },
-    )
+    joke = await pollUntil(findMine, (j) => j !== null, {
+      onTick: () =>
+        onProgress?.({
+          phase: 'reading-back',
+          hash,
+          note: 'Finalized. Reading back the LLM verdict from the contract…',
+        }),
+    })
   } catch {
     throw new Error(
       `CONSENSUS_FAILED: the submit transaction finalized (${hash}) but the joke was not found on the board afterwards. The validators could not agree on a verdict, so the joke was not saved. Nothing was charged beyond the submit fee.`,
     )
   }
-  const joke =
-    jokes.find((j) => j.text === jokeText && j.name === tokenName) ??
-    jokes[0]
+  if (!joke) {
+    // Unreachable: pollUntil only returns when the check passed.
+    throw new Error(
+      `CONSENSUS_FAILED: the submit transaction finalized (${hash}) but the joke was not found on the board afterwards. The validators could not agree on a verdict, so the joke was not saved. Nothing was charged beyond the submit fee.`,
+    )
+  }
   onProgress?.({ phase: 'confirmed', hash, note: 'Verdict is on-chain.' })
   return { hash, joke }
 }
