@@ -1172,6 +1172,70 @@ select:disabled {
   white-space: nowrap;
 }
 
+/* ---------- Board pagination ---------- */
+
+.board-pagination {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 28px 0 4px;
+}
+
+.board-page {
+  min-width: 40px;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-grid;
+  place-items: center;
+}
+
+.board-page:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  background: var(--surface-2);
+}
+
+.board-page--current {
+  background: var(--aqua);
+  border-color: transparent;
+  color: var(--aqua-ink);
+}
+
+.board-page--current:hover:not(:disabled) {
+  background: var(--aqua-bright);
+  color: var(--aqua-ink);
+}
+
+.board-page--nav {
+  width: 40px;
+  padding: 0;
+  font-size: 1.05rem;
+}
+
+.board-page:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.board-page:focus-visible {
+  outline: 2px solid var(--aqua);
+  outline-offset: 2px;
+}
+
+.board-page-ellipsis {
+  color: var(--muted);
+  padding: 0 2px;
+  user-select: none;
+}
+
 .quote-box {
   background: var(--inset);
   border: 1px solid var(--border);

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   fetchJokes,
   formatGen,
@@ -32,11 +32,14 @@ type VerdictFilter = 'all' | 'approved' | 'rejected' | 'launched'
 const BOARD_STATE_KEY = 'jokes-launchpad:board-state'
 const BOARD_RESTORE_KEY = 'jokes-launchpad:board-restore'
 
+const PAGE_SIZE = 9
+
 interface BoardState {
   query: string
   verdictFilter: VerdictFilter
   sort: 'newest' | 'oldest'
   scrollY: number
+  page: number
 }
 
 function loadBoardState(): BoardState {
@@ -54,12 +57,27 @@ function loadBoardState(): BoardState {
             : 'all',
         sort: d.sort === 'oldest' ? 'oldest' : 'newest',
         scrollY: typeof d.scrollY === 'number' ? d.scrollY : 0,
+        page: typeof d.page === 'number' && d.page >= 1 ? Math.floor(d.page) : 1,
       }
     }
   } catch {
     /* ignore */
   }
-  return { query: '', verdictFilter: 'all', sort: 'newest', scrollY: 0 }
+  return { query: '', verdictFilter: 'all', sort: 'newest', scrollY: 0, page: 1 }
+}
+
+// Compact page window: first page, last page, current ±1, with an
+// ellipsis wherever pages are skipped (e.g. 1 … 4 5 6 … 9).
+function pageWindow(totalPages: number, current: number): (number | '…')[] {
+  if (totalPages <= 7) return Array.from({ length: totalPages }, (_, i) => i + 1)
+  const keep = new Set<number>([1, totalPages, current - 1, current, current + 1])
+  const pages = [...keep].filter((p) => p >= 1 && p <= totalPages).sort((a, b) => a - b)
+  const out: (number | '…')[] = []
+  for (let i = 0; i < pages.length; i++) {
+    if (i > 0 && pages[i] > pages[i - 1] + 1) out.push('…')
+    out.push(pages[i])
+  }
+  return out
 }
 
 export default function JokeBoard({
@@ -91,24 +109,37 @@ export default function JokeBoard({
   const [query, setQuery] = useState(initialBoard.query)
   const [verdictFilter, setVerdictFilter] = useState<VerdictFilter>(initialBoard.verdictFilter)
   const [sort, setSort] = useState<'newest' | 'oldest'>(initialBoard.sort)
+  const [page, setPage] = useState(initialBoard.page)
 
   useEffect(() => {
     try {
       const prev = loadBoardState()
       window.sessionStorage.setItem(
         BOARD_STATE_KEY,
-        JSON.stringify({ query, verdictFilter, sort, scrollY: prev.scrollY }),
+        JSON.stringify({ query, verdictFilter, sort, page, scrollY: prev.scrollY }),
       )
     } catch {
       /* ignore */
     }
+  }, [query, verdictFilter, sort, page])
+
+  // A new search, filter, or sort is a new result set: back to page 1.
+  // Skipped on mount so a restored page (e.g. back from a detail page)
+  // is not clobbered.
+  const firstFilterRun = useRef(true)
+  useEffect(() => {
+    if (firstFilterRun.current) {
+      firstFilterRun.current = false
+      return
+    }
+    setPage(1)
   }, [query, verdictFilter, sort])
 
   const openDetail = (id: number) => {
     try {
       window.sessionStorage.setItem(
         BOARD_STATE_KEY,
-        JSON.stringify({ query, verdictFilter, sort, scrollY: window.scrollY }),
+        JSON.stringify({ query, verdictFilter, sort, page, scrollY: window.scrollY }),
       )
       window.sessionStorage.setItem(BOARD_RESTORE_KEY, '1')
     } catch {
@@ -212,6 +243,27 @@ export default function JokeBoard({
     return list
   }, [jokes, query, verdictFilter, sort])
 
+  const totalPages = Math.max(1, Math.ceil(visible.length / PAGE_SIZE))
+  // Auto-refresh can shrink the filtered list: clamp to the last page
+  // instead of showing an empty page (never resets the user's page
+  // while it is still in range).
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages)
+  }, [page, totalPages])
+
+  const pageStart = visible.length === 0 ? 0 : (page - 1) * PAGE_SIZE + 1
+  const pageEnd = Math.min(visible.length, page * PAGE_SIZE)
+  const pageJokes = visible.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
+
+  // Only a user-initiated page change scrolls to the board top;
+  // returning from a detail page restores scrollY (see effect above).
+  const goToPage = (next: number) => {
+    const clamped = Math.min(Math.max(1, next), totalPages)
+    if (clamped === page) return
+    setPage(clamped)
+    document.getElementById('board')?.scrollIntoView({ behavior: 'smooth' })
+  }
+
   return (
     <section id="board" className="panel board-panel">
       <div className="board-head">
@@ -290,7 +342,11 @@ export default function JokeBoard({
           <option value="oldest">Oldest first</option>
         </select>
         <span className="board-result-count" aria-live="polite">
-          {loaded ? `${visible.length} of ${jokes.length}` : '…'}
+          {loaded
+            ? visible.length === 0
+              ? `0 of ${jokes.length}`
+              : `Showing ${pageStart}–${pageEnd} of ${visible.length}`
+            : '…'}
         </span>
       </div>
       <TxStatus
@@ -311,7 +367,7 @@ export default function JokeBoard({
         </div>
       )}
       <div className="joke-grid">
-        {visible.map((j) => (
+        {pageJokes.map((j) => (
           <article
             key={j.id}
             className={`joke-card joke-card--clickable ${selectedId === j.id ? 'joke-card--selected' : ''} ${j.launched ? 'joke-card--launched' : ''}`}
@@ -406,6 +462,64 @@ export default function JokeBoard({
           </article>
         ))}
       </div>
+      {loaded && totalPages > 1 && (
+        <nav className="board-pagination" aria-label="Board pages">
+          <button
+            type="button"
+            className="board-page board-page--nav"
+            onClick={() => goToPage(1)}
+            disabled={page === 1}
+            aria-label="First page"
+          >
+            «
+          </button>
+          <button
+            type="button"
+            className="board-page board-page--nav"
+            onClick={() => goToPage(page - 1)}
+            disabled={page === 1}
+            aria-label="Previous page"
+          >
+            ‹
+          </button>
+          {pageWindow(totalPages, page).map((p, i) =>
+            p === '…' ? (
+              <span key={`gap-${i}`} className="board-page-ellipsis" aria-hidden="true">
+                …
+              </span>
+            ) : (
+              <button
+                key={p}
+                type="button"
+                className={`board-page${p === page ? ' board-page--current' : ''}`}
+                onClick={() => goToPage(p)}
+                aria-label={`Go to page ${p}`}
+                aria-current={p === page ? 'page' : undefined}
+              >
+                {p}
+              </button>
+            ),
+          )}
+          <button
+            type="button"
+            className="board-page board-page--nav"
+            onClick={() => goToPage(page + 1)}
+            disabled={page === totalPages}
+            aria-label="Next page"
+          >
+            ›
+          </button>
+          <button
+            type="button"
+            className="board-page board-page--nav"
+            onClick={() => goToPage(totalPages)}
+            disabled={page === totalPages}
+            aria-label="Last page"
+          >
+            »
+          </button>
+        </nav>
+      )}
     </section>
   )
 }
