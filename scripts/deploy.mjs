@@ -35,7 +35,7 @@ function signWithVault(tx) {
 
 const codePath =
   process.argv[2] ??
-  "/home/hatch/workspace/jokes-launchpad/contracts/jokes_launchpad.py";
+  "/home/hatch/workspace/jokes-launchpad/contracts/jokes_launchpad_v2.py";
 const code = readFileSync(codePath, "utf8");
 console.error(`contract bytes: ${code.length}`);
 

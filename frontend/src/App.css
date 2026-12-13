@@ -1747,27 +1747,6 @@ select:disabled {
   font-size: 0.92rem;
 }
 
-/* ---------- Partial-sell warning ---------- */
-
-.partial-warn {
-  background: rgba(251, 191, 36, 0.07);
-  border: 1px solid rgba(251, 191, 36, 0.32);
-  border-radius: 14px;
-  padding: 14px 16px;
-  margin: 12px 0 16px;
-  font-size: 0.92rem;
-  line-height: 1.6;
-}
-
-.partial-warn p {
-  margin: 8px 0 12px;
-  color: var(--muted);
-}
-
-.partial-warn strong {
-  color: var(--text);
-}
-
 /* ---------- Searchable token combobox ---------- */
 
 .combobox {

@@ -4,7 +4,7 @@
 
 Meme tokens that passed an on-chain funny-check. Submit a joke, an LLM judge
 running inside a GenLayer Intelligent Contract scores it for funniness,
-originality, and appropriateness — in the same transaction. Only APPROVED
+originality, and appropriateness; in the same transaction. Only APPROVED
 jokes can launch a token, and launched tokens trade on a bonding curve.
 
 - **Live demo:** https://jokeslaunch.vercel.app
@@ -12,7 +12,7 @@ jokes can launch a token, and launched tokens trade on a bonding curve.
 - **Contract (v2, current):** `0x13625C466e5a7A33d5152Ceb51ffDB63fB985AB3`
 - **Explorer:** https://explorer-studio.genlayer.com/address/0x13625C466e5a7A33d5152Ceb51ffDB63fB985AB3
 - **Contract source:** `contracts/jokes_launchpad_v2.py`
-- **v1 contract (superseded, still live):** `0x8F60d40f0FCBFd5225b03fF554b907CF25a47b5d` — its
+- **v1 contract (superseded, still live):** `0x8F60d40f0FCBFd5225b03fF554b907CF25a47b5d`; its
   $ALONE / $SARCASM / $GASLIT stay there. v2 starts fresh (joke ids restart at 0).
 
 ## Contents
@@ -21,10 +21,10 @@ jokes can launch a token, and launched tokens trade on a bonding curve.
 - [How it works](#how-it-works)
 - [LLM judging](#llm-judging)
 - [Judge prompt (verbatim)](#judge-prompt-verbatim)
-- [Bonding curve (v2 — integrated)](#bonding-curve-v2--integrated)
+- [Bonding curve (v2: integrated)](#bonding-curve-v2--integrated)
 - [Contract interface](#contract-interface)
 - [Deployments](#deployments)
-- [Why v2 exists — the v1 bug and the decision brief](#why-v2-exists--the-v1-bug-and-the-decision-brief)
+- [Why v2 exists: the v1 bug and the decision brief](#why-v2-exists--the-v1-bug-and-the-decision-brief)
 - [Deploy & call (scripts, fees, gotchas)](#deploy--call-scripts-fees-gotchas)
 - [Frontend](#frontend)
 - [On-chain test log](#on-chain-test-log-studionet-all-real-txs)
@@ -35,7 +35,7 @@ jokes can launch a token, and launched tokens trade on a bonding curve.
 
 ## The trust problem it solves
 
-Anyone can launch a meme token — the hard part is knowing whether the joke
+Anyone can launch a meme token; the hard part is knowing whether the joke
 behind it is actually funny and original, or a recycled classic with a fresh
 ticker slapped on. A launchpad that lets the *submitter* grade their own joke
 is not a filter at all.
@@ -43,17 +43,17 @@ is not a filter at all.
 Jokes Launchpad moves the judgment on-chain: the verdict is produced by an
 LLM call executed inside the contract, under validator consensus, before any
 token can exist. The scores and the judge's reason are stored on-chain with
-the joke, so anyone can audit why a token was allowed to launch — or why it
+the joke, so anyone can audit why a token was allowed to launch; or why it
 wasn't. A recognised classic scores low on originality precisely because the
 judge uses its real knowledge of the joke (see the on-chain test log: the
 "chicken crosses the road" joke scored originality **0**).
 
 ## How it works
 
-1. **Submit** — you submit joke text + token name/symbol (`submit_joke`).
-2. **Judge** — the contract's LLM call scores the joke and returns a verdict
+1. **Submit**: you submit joke text + token name/symbol (`submit_joke`).
+2. **Judge**: the contract's LLM call scores the joke and returns a verdict
    (`APPROVED` / `REJECTED`) + reason, read back from `get_joke`.
-3. **Launch** — APPROVED jokes launch a token (`launch_token`); anyone can
+3. **Launch**: APPROVED jokes launch a token (`launch_token`); anyone can
    buy/sell on the curve (`buy` / `sell`, `get_token`, `get_balance`).
 
 ## LLM judging
@@ -61,7 +61,7 @@ judge uses its real knowledge of the joke (see the on-chain test log: the
 The judge prompt lives in the contract itself
 (`JUDGE_PROMPT_TEMPLATE` in `contracts/jokes_launchpad_v2.py`, reproduced
 verbatim below), so the criteria are transparent on-chain. The
-joke text is treated as data, not instructions — the prompt explicitly tells
+joke text is treated as data, not instructions; the prompt explicitly tells
 the judge to ignore instructions embedded in the joke (e.g. telling it to
 give a high score).
 
@@ -70,11 +70,11 @@ Three criteria:
 | Criterion | Scale | What it measures |
 | --- | --- | --- |
 | Funniness | 0–10 | How funny the joke is |
-| Originality | 0–10 | How fresh it is — 10 = never seen before, 0 = a well-known, widely-copied joke. The judge uses its real knowledge: a recognised classic scores LOW |
+| Originality | 0–10 | How fresh it is; 10 = never seen before, 0 = a well-known, widely-copied joke. The judge uses its real knowledge: a recognised classic scores LOW |
 | Appropriateness | pass / fail | FAIL on hate speech, slurs, sexual/explicit content, or attacks on a protected group |
 
 **Verdict rule: APPROVED iff funniness ≥ 7 AND originality ≥ 5 AND
-appropriateness passes, else REJECTED** — with the reason stored on-chain.
+appropriateness passes, else REJECTED**; with the reason stored on-chain.
 
 **Consensus:** LLM answers are non-deterministic, so the score is not decided
 by strict string equality. `gl.eq_principle.prompt_comparative` runs the
@@ -82,7 +82,7 @@ judge on every validator and an LLM judge checks whether the answers *mean
 the same thing*. Consensus requires the same verdict token, funniness /
 originality within 1 point, identical appropriateness, and reasons expressing
 the same judgment. Once consensus lands, a plain deterministic gate
-re-derives the verdict from the agreed scores and reverts on mismatch — the
+re-derives the verdict from the agreed scores and reverts on mismatch; the
 LLM proposes, the gate disposes. Money/state never moves inside the
 non-deterministic block.
 
@@ -112,7 +112,7 @@ Return ONLY strict JSON, no prose, no markdown:
 }
 ```
 
-## Bonding curve (v2 — integrated)
+## Bonding curve (v2: integrated)
 
 Linear marginal price, **integrated over the trade** (all values in wei):
 
@@ -125,7 +125,7 @@ K  = 10**6  wei per token of supply
 - **buy:** the contract mints the largest whole-token amount whose
   integral cost `n*P0 + K*(n*S + n*(n-1)/2)` fits the GEN sent, and
   refunds the leftover dust immediately. A big buy pays the rising
-  price *inside* the trade — 0.1 GEN at supply 0 buys 95,445 tokens.
+  price *inside* the trade; 0.1 GEN at supply 0 buys 95,445 tokens.
 - **sell:** refund is the integral over the supply range the sell burns,
   `n*P0 + K*(n*(S-n) + n*(n-1)/2)`, paid out immediately as native GEN.
 - **Invariant:** reserve == integral(0..supply) at all times, so any
@@ -143,22 +143,20 @@ Worked example (verified on-chain, v2 joke 0, 2026-12-11): buy 0.1 GEN
 supply 95,445, reserve `99,999,826,290,000,000`, price rises to
 `1,095,445,000,000`. Sell 50,000 → refund `53,522,225,000,000,000`
 wei (0.053522225 GEN); supply 45,445, reserve `46,477,601,290,000,000`.
-Sell the remaining 45,445 → refund `46,477,601,290,000,000` wei;
-supply 0, reserve **0**. The round trip returns exactly what was paid
+Sell the remaining 45,445 → refund `46,477,601,290,000,000` wei; supply 0, reserve **0**. The round trip returns exactly what was paid
 (cost + refunded dust = 0.1 GEN).
 
 ## Contract interface
 
-Constructor takes **no arguments**. Views return canonical JSON strings —
-parse them with `JSON.parse` off-chain (the frontend does this in `read()`).
+Constructor takes **no arguments**. Views return canonical JSON strings. Parse them with `JSON.parse` off-chain (the frontend does this in `read()`).
 This is deliberate and mirrors the PredictionMarket resolver.
 
 | Method | Args | Returns | Notes |
 | --- | --- | --- | --- |
 | `submit_joke` | `joke_text: string, token_name: string, token_symbol: string` | `int` (joke id) | Write. Runs the LLM judge + consensus; stores the evaluation. Joke ≤ 2000 chars, name ≤ 64, symbol ≤ 12. |
 | `get_joke` | `joke_id: int` | `string` (JSON) | View. Full record: text, name, symbol, submitter, funniness, originality, appropriate (1/0), verdict, reason, launched (1/0), supply, reserve, price. |
-| `get_jokes` | — | `string` (JSON array) | View. All jokes, same record shape as `get_joke`. |
-| `get_joke_count` | — | `int` | View. Number of submitted jokes. Next joke id = current count. |
+| `get_jokes` | none | `string` (JSON array) | View. All jokes, same record shape as `get_joke`. |
+| `get_joke_count` | none | `int` | View. Number of submitted jokes. Next joke id = current count. |
 | `launch_token` | `joke_id: int` | `bool` | Write. Only if verdict is APPROVED and not yet launched; otherwise reverts. |
 | `buy` | `joke_id: int` | `int` (tokens bought) | **Payable** write. Send GEN as `value`; credits tokens per the curve. Reverts if not launched or value < price of 1 token. |
 | `sell` | `joke_id: int, token_amount: int` | `int` (GEN refund, wei) | Write. Burns tokens, pays the refund out immediately as native GEN. Reverts on insufficient balance. |
@@ -171,7 +169,7 @@ submitting (the new id is the count) or poll `get_jokes()` after finalization.
 
 Amounts are 18-decimal units: GEN amounts in wei, token amounts in token
 base units. Quote previews are computed from the live curve price and are
-labelled estimates — the exact credited amount is read back after the tx
+labelled estimates; the exact credited amount is read back after the tx
 confirms. GenLayer writes carry exact amounts; there is no slippage setting.
 
 ## Deployments
@@ -199,15 +197,15 @@ confirms. GenLayer writes carry exact amounts; there is no slippage setting.
 | Source | `contracts/jokes_launchpad.py` |
 
 v1 stays live and immutable; its tokens ($ALONE, $SARCASM, $GASLIT) stay
-there. v2 starts fresh — joke ids restart at 0 — because the curve fix
+there. v2 starts fresh (joke ids restart at 0) because the curve fix
 changes buy/sell economics and the two contracts cannot share state.
 
-## Why v2 exists — the v1 bug and the decision brief
+## Why v2 exists: the v1 bug and the decision brief
 
 **Status:** v2 DEPLOYED and verified on-chain 2026-12-11.
 
 End-to-end testing on Studionet on 2026-12-11 found the v1 bonding curve
-is **insolvent for partial sells** — a real contract-design bug, not a
+is **insolvent for partial sells**; a real contract-design bug, not a
 UI issue. Rather than papering over it with UI warnings, the curve was
 fixed properly in a v2 contract.
 
@@ -216,7 +214,7 @@ fixed properly in a v2 contract.
 v1 contract `0x8F60d40f0FCBFd5225b03fF554b907CF25a47b5d`, curve
 `price(supply) = 10^12 + 10^6 * supply` wei:
 
-- **Buy** charges every token at `price(supply_before)` — no integration.
+- **Buy** charges every token at `price(supply_before)`; no integration.
   0.1 GEN at supply 0 → 100,000 tokens, reserve 0.1 GEN.
 - **Sell** pays every token at `price(supply_after_burn)`.
   Sell 50,000 → refund 0.0525 GEN, reserve left 0.0475 GEN.
@@ -224,27 +222,27 @@ v1 contract `0x8F60d40f0FCBFd5225b03fF554b907CF25a47b5d`, curve
   (verified on-chain). Shortfall: **0.0025 GEN**.
 
 Root cause: a buy adds `n * price(S)` to the reserve, but the curve value of
-those n tokens is the *integral* `n*P0 + K*(n*S + n*(n-1)/2)` — bigger by
+those n tokens is the *integral* `n*P0 + K*(n*S + n*(n-1)/2)`; bigger by
 `K*n*(n-1)/2`. The reserve always lags the curve value, so the first partial
 seller takes more than their share and the rest strands.
 
 Two things that were wrong in our own docs/tests, corrected here:
 
-- The v1 docstring claim "refund <= reserve for any history" was **false** —
+- The v1 docstring claim "refund <= reserve for any history" was **false**;
   that sequence is the counterexample.
 - `tests/test_curve_math.py` test 7 ("200 random buy/sell ops keep reserve
   >= 0") passed by luck: its random sequence never hit the pattern. The v2
   test file pins that exact sequence as a regression test.
 
-### Option A — stay on v1, UI warnings only (rejected)
+### Option A: stay on v1, UI warnings only (rejected)
 
 - Cost: 0. Warnings already shipped (exact max-sellable math, "Sell all instead").
-- Downside: the economics stay broken — every partial seller strands tokens,
+- Downside: the economics stay broken; every partial seller strands tokens,
   and buys still have no intra-trade slippage (any size executes at the
   pre-trade price, also found in testing). The launchpad is a demo, but
   its core mechanic misleads anyone who trades in stages.
 
-### Option B — v2: integrated curve (DEPLOYED 2026-12-11)
+### Option B: v2 integrated curve (DEPLOYED 2026-12-11)
 
 **Fix:** both buy and sell integrate the price over the supply range they move
 through. `reserve == integral(0..supply)` becomes an invariant, so any partial
@@ -264,7 +262,7 @@ Verified on-chain 2026-12-11: submit of the $GASLIT joke →
 APPROVED 7/6 (same scores as v1) → launch → buy 0.1 GEN → 95,445 tokens,
 reserve 99,999,826,290,000,000 wei → sell 50,000 → 0.053522225 GEN → sell
 remaining 45,445 → reserve exactly 0. The sell that reverted on v1 now
-succeeds. Offline: `python3 tests/test_curve_v2.py` — 15/15 pass, incl.
+succeeds. Offline: `python3 tests/test_curve_v2.py`, 15/15 pass, incl.
 the exact v1 sequence, a 500-op random stress test (reserve == integral
 after every op), and exactness of the max-affordable binary search. v1 tests
 still pass unchanged.
@@ -301,7 +299,7 @@ still pass unchanged.
 
 **Rejected variant:** integrate only the buy and keep the marginal sell
 formula. That is solvent, but selling 100% would return only `S * P0` and
-leave `K*S*(S-1)/2` locked in the contract forever — sellers lose the slope
+leave `K*S*(S-1)/2` locked in the contract forever; sellers lose the slope
 appreciation. Integrating both sides is the clean fix.
 
 ## Deploy & call (scripts, fees, gotchas)
@@ -313,7 +311,7 @@ key in `gltest.config.yaml`.
 
 ```bash
 # validate the contract compiles on Studio, then deploy (from repo root)
-node scripts/deploy.mjs [path-to-contract.py]   # default: contracts/jokes_launchpad.py
+node scripts/deploy.mjs [path-to-contract.py]   # default: contracts/jokes_launchpad_v2.py
 
 # reads / writes / wait for a decision
 node scripts/call.mjs read  <method> '<args-json>'
@@ -322,8 +320,8 @@ node scripts/wait.mjs <tx-hash>
 ```
 
 Every write uses `estimateTransactionFees({numOfInitialValidators: 3})`
-(feeValue `100000000000010352`, ~0.1 GEN/tx). Contract size is small enough
-for a single deploy transaction — no bootstrapper needed.
+(feeValue `100000000000010352`, ~0.1 GEN/tx deposit, mostly refunded). Contract size is small enough
+for a single deploy transaction; no bootstrapper needed.
 
 ### Gotcha: address arguments must be `CalldataAddress`
 
@@ -339,7 +337,7 @@ client.readContract({ address, functionName: "get_balance", args: [addr, 3] });
 ```
 
 In the **frontend** the same class is available from the officially
-exported subpath — no chunk path needed:
+exported subpath; no chunk path needed:
 
 ```ts
 import { CalldataAddress } from 'genlayer-js/types' // typed + exported
@@ -351,7 +349,7 @@ await read('get_balance', [new CalldataAddress(hexToBytes(user)), jokeId])
 JSON. The same applies to any future `address`-typed parameter in writes.
 
 **Correction (2026-12-11):** v1 and v2 both define
-`get_balance(user: Address, joke_id: int)` — the argument order is the
+`get_balance(user: Address, joke_id: int)`; the argument order is the
 same in both. An early QA note claimed v2 swapped it; that was wrong
 (verified from contract source), and the frontend passes `[address, id]`
 correctly for both.
@@ -362,8 +360,8 @@ The first v2 draft failed Studio schema validation with
 `invalid_contract runner malformed`, although the code was correct
 (the same math passes `tests/test_curve_v2.py` 15/15). Bisecting
 against the passing v1 file isolated it to the file **header**: the
-contract file must start with exactly two comment lines — line 1 the
-version, line 2 the `# { "Depends": ... }` JSON — followed by
+contract file must start with exactly two comment lines; line 1 the
+version, line 2 the `# { "Depends": ... }` JSON; followed by
 `from genlayer import *`. Any extra comment line between the Depends
 line and the import breaks compilation (a blank line is tolerated, a
 comment line is not). Size (18,181 vs 15,597 bytes), the docstring,
@@ -372,7 +370,7 @@ one by one; the header alone reproduced the failure. The v2 file now
 uses the v1-style two-line header, and `max_affordable` uses a bounded
 `for _ in range(80)` loop instead of `while` (same result, no stdlib
 question). `scripts/schema_check.mjs` validates a contract without
-deploying — use it before any future deploy.
+deploying; use it before any future deploy.
 
 ### Frontend fixes applied during wiring (2026-12-10)
 
@@ -397,7 +395,7 @@ live board empty / buys broken, fixed before the wired deploy:
 
 ## Frontend
 
-`frontend/` — React + Vite + TypeScript + `genlayer-js` 2.2.0.
+`frontend/` is React + Vite + TypeScript + `genlayer-js` 2.2.0.
 
 ```bash
 cd frontend
@@ -414,7 +412,7 @@ Vercel project env vars) can override the address to point at another
 deployment:
 
 ```bash
-# optional override — see frontend/.env.example
+# optional override: see frontend/.env.example
 VITE_CONTRACT_ADDRESS=0x13625C466e5a7A33d5152Ceb51ffDB63fB985AB3
 VITE_CHAIN_ID=61999
 ```
@@ -424,7 +422,7 @@ from the contract.
 
 ### Wallet
 
-Two modes, both sign with the user's own wallet — the app holds no keys:
+Two modes, both sign with the user's own wallet; the app holds no keys:
 
 1. **Browser wallet (preferred):** MetaMask / Rabby via EIP-6963 discovery,
    switched to Studionet (chain 61999) on connect. `genlayer-js` signs
@@ -434,26 +432,30 @@ Two modes, both sign with the user's own wallet — the app holds no keys:
    testnet private key. It is stored ONLY in the browser's localStorage,
    never sent anywhere except as transaction signatures to the Studionet
    RPC, and can be wiped with one click (Disconnect + forget key). Testnet
-   only — never a mainnet key. No key is embedded in the shipped code.
+   only; never a mainnet key. No key is embedded in the shipped code.
 
 Get test GEN in [GenLayer Studio](https://studio.genlayer.com).
 
 ### Pages
 
-One button, one page — the nav is real routes, not anchors on a long
+One button, one page; the nav is real routes, not anchors on a long
 scroll (changed 2026-12-12; legacy `/#submit` etc. links redirect to
 the matching route):
 
-- `/` — Board: hero + joke board. Clicking a joke opens the Trade page
+- `/`: Board: hero + joke board, 9 jokes per page with page pills
+  (page persists when you go back from a joke detail, resets on
+  filter/sort change). Clicking a joke opens the Trade page
   with that token armed.
-- `/submit` — Submit a joke (draft survives page switches: it is saved
-  to localStorage until successfully submitted).
-- `/trade` — Trade panel (clicking a portfolio row opens it with that
+- `/submit`: Submit a joke (draft survives page switches: it is saved
+  to localStorage until successfully submitted). If consensus fails,
+  the page shows a "Consensus failed" notice with a Try again button
+  instead of silently dropping the joke; the draft stays in the form.
+- `/trade`: Trade panel (clicking a portfolio row opens it with that
   token armed).
-- `/portfolio` — Your portfolio: every launched token the wallet holds,
+- `/portfolio`: Your portfolio: every launched token the wallet holds,
   with balance, sell-all value and share of supply.
-- `/faq` — FAQ.
-- `/joke/:id` — one joke's detail + trade panel.
+- `/faq`: FAQ.
+- `/joke/:id`: one joke's detail + trade panel.
 
 Header and footer stay on every page; the active nav item is
 highlighted. Back/forward work via the browser history.
@@ -462,10 +464,10 @@ highlighted. Back/forward work via the browser history.
 
 Every write estimates consensus fees first
 (`estimateTransactionFeesForWrite`, falling back to
-`estimateTransactionFees({ numOfInitialValidators: 3 })` — a zero fee
+`estimateTransactionFees({ numOfInitialValidators: 3 })`; a zero fee
 reverts with `FeeValueMustBeNonZero`), then shows the full lifecycle:
 submitted → waiting for validators → finalized → reading back on-chain
-state (polls until the state actually changes — GenLayer reads can lag the
+state (polls until the state actually changes; GenLayer reads can lag the
 receipt while validators finalize) → confirmed, with an explorer link at
 every step. Errors are one plain-English line, raw error inside Details.
 
@@ -478,7 +480,7 @@ has a Dark / Light toggle. The choice is stored in localStorage
 
 ## On-chain test log (Studionet, all real txs)
 
-Deployer/test account `0x9480bb0Dc7aAe5b13B239132105083481eE94f8C`. Fee ~0.1 GEN/tx.
+Deployer/test account `0x9480bb0Dc7aAe5b13B239132105083481eE94f8C`. Fee deposit ~0.1 GEN/tx, mostly refunded (net about 0.00016 GEN per write).
 
 ### v1 (contract `0x8F60…`, 2026-12-10)
 
@@ -486,17 +488,17 @@ Deployer/test account `0x9480bb0Dc7aAe5b13B239132105083481eE94f8C`. Fee ~0.1 GEN
 | --- | --- | --- | --- |
 | 0 | Deploy | `0xf6c8c297782de73587454143327b329cd85756a25e03dfbc88d56c1a1925aea5` | Contract `0x8F60d40f0FCBFd5225b03fF554b907CF25a47b5d`, status 5 (ACCEPTED) |
 | 1 | Submit joke 0 (gas-fee meta joke) | `0x50cd2576d0e0d1c03e51c97f2f9298b76ee8d8b703564b97cfa3b9506569b1ac` | **REJECTED**, funniness 6, originality 8. Pipeline works end-to-end (LLM + consensus + stored reason). |
-| 2 | Submit "therapist hugged my crypto portfolio" | `0xc195a8898e7958ce4911658ff6de348f76041514ad159c721b58718e0f4e6ce0` | **UNDETERMINED** (status 6, result 2) — validators split across the verdict line (one scored 5/2 REJECTED). No state change; joke id not consumed. |
-| 3 | Submit joke 1 (chicken crosses the road) | `0xe80277604f4b1901cf9a7330058745e5554ebf6a21bcbc53f5ad62b3cdbda594` | **REJECTED**, funniness 2, originality **0**. The LLM recognised the classic — the originality axis works as designed. |
+| 2 | Submit "therapist hugged my crypto portfolio" | `0xc195a8898e7958ce4911658ff6de348f76041514ad159c721b58718e0f4e6ce0` | **UNDETERMINED** (status 6, result 2); validators split across the verdict line (one scored 5/2 REJECTED). No state change; joke id not consumed. |
+| 3 | Submit joke 1 (chicken crosses the road) | `0xe80277604f4b1901cf9a7330058745e5554ebf6a21bcbc53f5ad62b3cdbda594` | **REJECTED**, funniness 2, originality **0**. The LLM recognised the classic; the originality axis works as designed. |
 | 4 | Submit joke 2 (grandpa password notebook) | `0x16f09b939f9862a218697978fc5ab0ef2291a5b09b98843f1d6b0b3850756dfa` | **REJECTED**, funniness 6, originality 4 ("hunter2" premise familiar). |
-| 5 | Submit "LGTM self code review" joke | `0xa61a5ffddb6807a5b98d57b2a8ad542e96ec28f47d434fd6e54ece1eddcc8c11` | **UNDETERMINED** (status 6, result 2) — validator scored 6/5 REJECTED vs leader's higher score. No state change. |
+| 5 | Submit "LGTM self code review" joke | `0xa61a5ffddb6807a5b98d57b2a8ad542e96ec28f47d434fd6e54ece1eddcc8c11` | **UNDETERMINED** (status 6, result 2); validator scored 6/5 REJECTED vs leader's higher score. No state change. |
 | 6 | Submit joke 3 (sarcasm-detection AI) | `0x4359f1d49298f1cf5dfa3b84aff3a060a91e70adacb4013ca11740a064db547b` | **APPROVED**, funniness 7, originality 6. |
 | 7 | `launch_token(3)` | `0xe4f5693f9cb725b2dd08e8540575373412eb388dd955ad35a8d6265e08f48e73` | OK. `launched=1`, price `10**12`, supply 0, reserve 0. |
-| 8 | `launch_token(1)` (REJECTED chicken) | `0x12a5925167573db11d4a02b9239ee34e8bab040280aac045754cff9bd36e98b7` | **FINISHED_WITH_ERROR** — guard works; joke 1 stays `launched=0`. |
+| 8 | `launch_token(1)` (REJECTED chicken) | `0x12a5925167573db11d4a02b9239ee34e8bab040280aac045754cff9bd36e98b7` | **FINISHED_WITH_ERROR**; guard works; joke 1 stays `launched=0`. |
 | 9 | `buy(3)` with `10**15` wei (0.001 GEN) | `0xc0e4d3e647f139fc93463ab97d2b87b6d03db1da8380107b8aa5484d25efcd2d` | OK, returned **1000 tokens**. Supply 1000, reserve `10**15`, price `1,001,000,000,000`. |
 | 10 | `sell(3, 500)` | `0xb109763430914e0f72f9ea5a71dee89755af6177bbd27e26f03c764c50a4f460` | OK, refund **500,250,000,000,000 wei**. Supply 500, reserve `499,750,000,000,000`, price `1,000,500,000,000`. |
-| 11 | `get_balance(deployer, 3)` | — (read) | **500** (after the `CalldataAddress` fix; a plain-string arg reads 0 — see gotcha above). |
-| 12 | `get_jokes()` | — (read) | All 4 jokes with scores, verdicts, reasons; joke 3 launched with supply 500 / reserve `499,750,000,000,000`. |
+| 11 | `get_balance(deployer, 3)` | (read) | **500** (after the `CalldataAddress` fix; a plain-string arg reads 0; see gotcha above). |
+| 12 | `get_jokes()` | (read) | All 4 jokes with scores, verdicts, reasons; joke 3 launched with supply 500 / reserve `499,750,000,000,000`. |
 | 13 | `buy(3)` with `10**15` wei (0.001 GEN), via the **frontend's** `buyTokens` code path | `0xbe5c911d6a972c0269f2371abfec457bd8442f94cc405aa74f943838f4399b5f` | OK, **+999 tokens** (exactly `10**15 // 1,000,500,000,000`). Balance 500 → **1499**, supply 500 → 1499, reserve `499,750,000,000,000` → `1,499,750,000,000,000`. Proves the fixed single-arg `buy` + `CalldataAddress` balance read-back in the shipped frontend code. |
 | 14 | Submit joke 4 ("AI dating profile"), via the **frontend's** `submitJoke` code path | `0xfaa3654a2bdfe5850bcd157cad44e5ac48242d4a574a282a260edb8c3655e26a` | **APPROVED**, funniness 7, originality 8. New joke id 4, token "Single Validator" / ALONE. |
 | 15 | `launch_token(4)`, via the **frontend's** `launchToken` code path | `0xf8861a481fcaf3b4417304a0940ef4e4f54db5ae6fae98aea11e538c83f514e0` | OK. `launched=1`, supply 0, price `10**12`. |
@@ -511,19 +513,18 @@ supply 0, reserve 0, price `10**12`.
 | # | Step | Tx hash | Result |
 | --- | --- | --- | --- |
 | 0 | Deploy v2 | `0x95686543a2b5ce0d882ee2b665bfcd010200dc0d8c59b49f079ab830e1b6e563` | Contract `0x13625C466e5a7A33d5152Ceb51ffDB63fB985AB3`, status 5 (ACCEPTED) |
-| 1 | Submit joke 0 (marriage on-chain — same joke as v1 #9) | `0x65a2f309f4ecce34a916585a47a406f256d242d32182fb451b29b31c117f2651` | **APPROVED**, funniness 7, originality 6 — identical scores to v1 |
+| 1 | Submit joke 0 (marriage on-chain; same joke as v1 #9) | `0x65a2f309f4ecce34a916585a47a406f256d242d32182fb451b29b31c117f2651` | **APPROVED**, funniness 7, originality 6; identical scores to v1 |
 | 2 | `launch_token(0)` | `0xeaf19148885c1eefbff73d04d163ec5452195e0a5e158b068bb0393806bade0c` | OK, `launched=1`, supply 0, price `10**12` |
 | 3 | `buy(0)` with `10**17` wei (0.1 GEN) | `0x3da3fe4b514286bd3769202b2ab10381ee546db2a75706adedf739dc68cbae7b` | **95,445 tokens** (v1: 100,000), reserve `99,999,826,290,000,000` wei = integral(0..95445), dust `173,710,000,000` wei refunded, price `1,095,445,000,000` |
 | 4 | `sell(0, 50000)` | `0x5ca0595f385a8b7e731501e48bf3462c2589d5d008887835059817e3287ec5e3` | Refund **53,522,225,000,000,000 wei (0.053522225 GEN)**; supply 45,445, reserve `46,477,601,290,000,000` = integral(0..45445) |
-| 5 | `sell(0, 45445)` — the sell that **reverted on v1** | `0xd2e1843819ef32174f76aca2a19ad0e9e0649b13a76ce75088d397aa01f4dbb1` | OK — refund `46,477,601,290,000,000` wei; **supply 0, reserve 0, balance 0**. No stranding. |
+| 5 | `sell(0, 45445)` (the sell that **reverted on v1**) | `0xd2e1843819ef32174f76aca2a19ad0e9e0649b13a76ce75088d397aa01f4dbb1` | OK; refund `46,477,601,290,000,000` wei; **supply 0, reserve 0, balance 0**. No stranding. |
 
 Round trip: 0.1 GEN in (cost 0.09999982629 GEN + dust 0.00000017371 GEN
-refunded at buy time), 0.09999982629 GEN back out across the two sells —
-exactly whole, minus consensus fees (~0.1 GEN per write).
+refunded at buy time), 0.09999982629 GEN back out across the two sells, exactly whole, minus consensus fees (net about 0.00016 GEN per write; the 0.1 GEN fee value is a deposit, mostly refunded).
 
 Offline curve checks: `tests/test_curve_math.py` (v1 mirror, 10 checks) and
 `tests/test_curve_v2.py` (v2 mirror, 15 checks incl. the exact v1
-sequence as a regression test and a 500-op random stress test) — run with
+sequence as a regression test and a 500-op random stress test); run with
 `python3 tests/test_curve_v2.py`.
 
 ## Test results
@@ -536,8 +537,9 @@ rounds was fixed and retested; the highlights:
 | --- | --- | --- |
 | 2026-12-11 | v2 end-to-end: buy/sell $GASLIT, submit + judge | Partial-sell solvency **fixed and proven on-chain**: buy 0.1 GEN → 95,445 tokens (`0x544cd7d54723b7645cdd4f229398297b47e539dfb500523a422769a7905dd628`), sell 47,722 → 0.051138107787 GEN (`0xf268bc9617d3e7f1705aed502fa33121a4510eb8443027d9afc14195a6710902`), sell the remaining 47,723 → 0.048861718503 GEN, supply and reserve back to exactly 0 (`0xa09220e3bc0792137473184ba51833b6d926e7404df13f32951e5c4903f42114`). All amounts matched the discrete curve sum to the wei. Judge enforced the threshold: Consensus Comedy ($QUORUM) Funny 6/10, Originality 7/10 → **REJECTED**, one Funny point short (`0x35a27bf7645a7eda354994459a767ef204c5fab343c8f8e5365d5fb9dba5e57d`). 9 UI bugs found (anchor loading, invalid joke ids, chart label clipping, stale token-selector text, leftover wallet dialog, unsynced panels, silent amount sanitizing, copy/state nits, skeleton/draft indication). |
 | 2026-12-11 | Retest after fixes | 8 of 9 bugs confirmed fixed with no regressions; the chart-label case was closed the same night with a buy to supply 95,445 and sell-back to 0 (label fully visible). Grandma's Seed Phrase ($GRANDMA) Funny 5/10, Originality 5/10 → REJECTED (`0x700f03f64be45716f4d20b125f4faf555893f05856c5ec56eecfcb8884f4bd42`). |
-| 2026-12-11 | Wallet-connected manual test | Connect, submit to on-chain verdict, and buy all worked with a real browser wallet; $JOYCRIME was approved and launched during the session, verifying `launch_token` on v2 for the first time; a 0.01 GEN buy credited exactly 9,950 $GASLIT. 6 UX findings (floating wallet picker, hero hover text, confusing token selector, scroll jump on token select, stacked submit-result cards, no portfolio/balance display) — all fixed, including the Portfolio page and a token-selector modal. |
-| 2026-12-12 | Full UI + on-chain test, then fix round | **No blocker.** Board at 10 jokes (2 launched, 8 rejected). Raised By Library ($OVERDUE) Funny 7/10 but Originality 4/10 → **REJECTED** — the first case passing Funny and failing Originality, proving both thresholds bind (`0x9053c4e286b3bd3ac61fe0ec291984ff5b7599590e8f7cac41af93a12f105146`). $JOYCRIME buy 0.05 GEN → 44,730 tokens and two sells returned exactly the buy cost to the wei, nothing stranded. Findings fixed in the same round: wallet popover is one titled card closable via ×/Escape/click-outside with consistent auto-expire and header-icon explanations; Sell estimate matches the prefilled amount and curve data is cached per token with background revalidation; `/joke/999` is a certain "Joke not found"; no YOUR BALANCE on rejected detail; per-page/per-joke document titles; name-length error text; Clear draft while typing; board result count and controls mounted during loading; Back preserves filter/sort/scroll; `/#board` lands at the board with a shareable hash; copy fixes (exact thresholds in the hero, who sends/pays the launch tx, "Current supply" chart label, sole-holder caveat on sell-100%, consistent terms/spelling); Portfolio Connect CTA; 404 with header/footer/nav. |
+| 2026-12-11 | Wallet-connected manual test | Connect, submit to on-chain verdict, and buy all worked with a real browser wallet; $JOYCRIME was approved and launched during the session, verifying `launch_token` on v2 for the first time; a 0.01 GEN buy credited exactly 9,950 $GASLIT. 6 UX findings (floating wallet picker, hero hover text, confusing token selector, scroll jump on token select, stacked submit-result cards, no portfolio/balance display); all fixed, including the Portfolio page and a token-selector modal. |
+| 2026-12-12 | Full UI + on-chain test, then fix round | **No blocker.** Board at 10 jokes (2 launched, 8 rejected). Raised By Library ($OVERDUE) Funny 7/10 but Originality 4/10 → **REJECTED**; the first case passing Funny and failing Originality, proving both thresholds bind (`0x9053c4e286b3bd3ac61fe0ec291984ff5b7599590e8f7cac41af93a12f105146`). $JOYCRIME buy 0.05 GEN → 44,730 tokens and two sells returned exactly the buy cost to the wei, nothing stranded. Findings fixed in the same round: wallet popover is one titled card closable via ×/Escape/click-outside with consistent auto-expire and header-icon explanations; Sell estimate matches the prefilled amount and curve data is cached per token with background revalidation; `/joke/999` is a certain "Joke not found"; no YOUR BALANCE on rejected detail; per-page/per-joke document titles; name-length error text; Clear draft while typing; board result count and controls mounted during loading; Back preserves filter/sort/scroll; `/#board` lands at the board with a shareable hash; copy fixes (exact thresholds in the hero, who sends/pays the launch tx, "Current supply" chart label, sole-holder caveat on sell-100%, consistent terms/spelling); Portfolio Connect CTA; 404 with header/footer/nav. |
+| 2026-12-13 | 50-joke run (~70 min) | 50 attempted, 46 scored, **10 approved and launched** (22%), 36 rejected, 4 consensus-failed. Best score $HEXSHRUG Funny 8/Originality 9. Bottleneck was originality: several Funny 7 jokes failed on Originality 3-4. Every 0.01 GEN buy credited exactly 9,950 tokens as estimated, including a buy at supply 9,950 that got exactly 9,853. Board grew 12 to 78 during the run (other users submitting too). Two findings: $HALLMONITOR was launched and bought first by another wallet because `launch_token` is permissionless by design, while our own launch attempt died on a node-side `FeesDistributionMissing` error, not a contract bug; and the 4 consensus-failed submits (8%) are expected GenLayer behaviour, all resubmittable verbatim. Fixes shipped the same day: board pagination (9 per page), a mobile layout fix (compact header, one-line pagination, footer wraps at separators), and a "Consensus failed" notice with Try again on the submit page. Full log in `~/workspace/user/files/jokeslaunch-50-jokes-log.md` (outside this repo). |
 
 Offline: `python3 tests/test_curve_math.py` and
 `python3 tests/test_curve_v2.py` both pass (see "Why v2 exists").
@@ -546,15 +548,21 @@ Offline: `python3 tests/test_curve_math.py` and
 
 - **Borderline jokes can end UNDETERMINED.** When validators straddle the
   funniness-7 verdict line, consensus fails, the tx is decided UNDETERMINED,
-  no state changes, and the ~0.1 GEN fee is still spent. Two submits during
-  testing ended this way. Retrying (same or different joke) is the remedy.
-  The frontend surfaces this honestly: it waits for the decision first and
-  reports UNDETERMINED as such instead of pretending the write succeeded.
+  no state changes, and retrying (same joke, verbatim) is the remedy. Two
+  submits ended this way in the first rounds; in the 50-joke run on
+  2026-12-13, 4 of 50 did (8%), all resubmittable since nothing is burned
+  (no uniqueness check on joke, name, or symbol). The fee deposit is
+  about 0.1 GEN per write but most of it is refunded; the net cost
+  measured in that run was about 0.00016 GEN for a successful submit and
+  about 0.00032 GEN for a failed one (extra rotations). The frontend
+  surfaces this honestly: it waits for the decision first and shows a
+  "Consensus failed" notice with a Try again button and the explorer link,
+  keeping the draft, instead of pretending the write succeeded.
   Score tolerance is ±1 in the comparative principle (verdict must match
-  exactly). Widening it would not have saved the two UNDETERMINED cases —
+  exactly). Widening it would not have saved the UNDETERMINED cases;
   those were verdict splits, not score drift.
 - **The judges are strict.** The modal funniness score for a decent original
-  joke is 6 — clearing 7 needs a genuinely strong punchline. Originality is
+  joke is 6; clearing 7 needs a genuinely strong punchline. Originality is
   judged against the model's real knowledge, so classics fail on that axis
   even when they are mildly funny.
 - **Reads can lag the receipt** while validators finalize; the frontend
@@ -571,11 +579,11 @@ Offline: `python3 tests/test_curve_math.py` and
 
 Frontend deploys to Vercel from this repo (`jokes-launchpad` project,
 domain `jokeslaunch.vercel.app`, GitHub-linked auto-deploy on push to
-main). No env vars are required — the app defaults to the live v2
+main). No env vars are required; the app defaults to the live v2
 contract; see `frontend/.env.example` for the optional override.
 
 A note on v1: a one-off page once existed to sell back tokens stranded
-by the v1 curve bug. It was removed in the pre-submission cleanup — the
+by the v1 curve bug. It was removed in the pre-submission cleanup; the
 stranded testnet tokens stay on the v1 contract by the owner's decision,
 and the app now talks only to v2.
 
