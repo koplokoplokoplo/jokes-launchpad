@@ -589,6 +589,218 @@ export function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
+// --- Cross-tab submit coordination -----------------------------------------
+//
+// Steward round 2: two tabs of the same wallet submitting the IDENTICAL
+// draft (same text, name, symbol) before either record is appended would
+// both scan to the FIRST matching id, so the second tab's result card
+// could show the first joke and offer to launch it. The tx return value
+// cannot fix this: submit_joke returns joke_id on-chain, but genlayer-js
+// 2.2.0 exposes no return value (GenLayerTransaction has no return/output
+// field; txDataDecoded is the call inputs, eqBlocksOutputs is opaque hex,
+// txReceipt is legacy/unavailable — re-checked against the installed
+// types). So the fix is coordination, in two layers:
+//
+//  (1) Cross-tab serialization: a per-draft localStorage lock, held from
+//      just before the write until the read-back returns. A second tab
+//      with the same draft identity waits for the first tab to finish,
+//      then re-snapshots `before` AFTER the wait, so its scan range
+//      starts past the first tab's joke and cannot return it. The lock
+//      is per draft identity (wallet + trimmed text + name + symbol),
+//      never global: different jokes from different tabs still submit
+//      concurrently. A 5-minute expiry stops a crashed tab locking
+//      forever, and a 5-minute wait cap stops a tab hanging forever.
+//  (2) Claim registry as a backstop: after the scan finds a candidate id,
+//      it is claimed under our tx hash. A scan skips ids already claimed
+//      by a different tx hash. Claims are best-effort coordination, not
+//      security, and never block a legitimate sequential resubmit: a
+//      failed submit claims nothing, and a resubmit's scan range starts
+//      after the previous id anyway. Claims expire after 1 hour so the
+//      registry does not grow forever.
+//
+// All helpers degrade silently to no-ops when localStorage is
+// unavailable, so a private-mode browser still submits (without the
+// cross-tab protection).
+
+const SUBMIT_LOCK_PREFIX = 'jokes-launchpad:submit-lock:'
+const SUBMIT_CLAIMS_KEY = 'jokes-launchpad:submit-claims'
+const SUBMIT_LOCK_TTL_MS = 5 * 60 * 1000
+const SUBMIT_LOCK_WAIT_MS = 5 * 60 * 1000
+const SUBMIT_CLAIM_TTL_MS = 60 * 60 * 1000
+
+function storageGet(key: string): string | null {
+  try {
+    if (typeof window === 'undefined') return null
+    return window.localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
+function storageSet(key: string, value: string): void {
+  try {
+    if (typeof window === 'undefined') return
+    window.localStorage.setItem(key, value)
+  } catch {
+    /* storage unavailable: coordination degrades to no-op */
+  }
+}
+
+function storageRemove(key: string): void {
+  try {
+    if (typeof window === 'undefined') return
+    window.localStorage.removeItem(key)
+  } catch {
+    /* ignore */
+  }
+}
+
+/** FNV-1a hash, hex: a short stable identity for a draft, for the lock key. */
+function fnv1a(str: string): string {
+  let h = 0x811c9dc5
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i)
+    h = Math.imul(h, 0x01000193)
+  }
+  return (h >>> 0).toString(16)
+}
+
+function submitLockKey(
+  address: string,
+  jokeText: string,
+  tokenName: string,
+  tokenSymbol: string,
+): string {
+  return (
+    SUBMIT_LOCK_PREFIX +
+    fnv1a(
+      JSON.stringify([
+        address.trim().toLowerCase(),
+        jokeText.trim(),
+        tokenName.trim(),
+        tokenSymbol.trim(),
+      ]),
+    )
+  )
+}
+
+interface SubmitLock {
+  token: string
+  at: number
+}
+
+function readSubmitLock(key: string): SubmitLock | null {
+  const raw = storageGet(key)
+  if (!raw) return null
+  try {
+    const parsed = JSON.parse(raw) as SubmitLock
+    if (
+      typeof parsed.token !== 'string' ||
+      typeof parsed.at !== 'number' ||
+      Date.now() - parsed.at > SUBMIT_LOCK_TTL_MS
+    ) {
+      return null // stale or malformed: treat as free
+    }
+    return parsed
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Acquire the per-draft lock. Returns our random token on success, or
+ * null when another tab holds a fresh lock for the same draft identity.
+ */
+function tryAcquireSubmitLock(key: string): string | null {
+  if (readSubmitLock(key) !== null) return null
+  const token = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+  storageSet(key, JSON.stringify({ token, at: Date.now() }))
+  // Another tab may have won the race between our read and our write;
+  // the value we just wrote is ours only if it is still there.
+  const back = readSubmitLock(key)
+  if (back !== null && back.token === token) return token
+  return null
+}
+
+/** Release the lock, but only if we still own it. */
+function releaseSubmitLock(key: string, token: string): void {
+  const current = readSubmitLock(key)
+  if (current !== null && current.token === token) storageRemove(key)
+}
+
+/**
+ * Wait for a fresh lock on the same draft identity to release, polling
+ * localStorage about once a second. Returns when the lock is gone (or
+ * expired) or when the wait budget runs out — callers proceed either way
+ * rather than hanging forever, with the claim registry as the backstop.
+ */
+async function waitForSubmitLock(
+  key: string,
+  onProgress?: (p: TxProgress) => void,
+): Promise<void> {
+  const started = Date.now()
+  for (;;) {
+    if (readSubmitLock(key) === null) return
+    if (Date.now() - started > SUBMIT_LOCK_WAIT_MS) return
+    onProgress?.({
+      phase: 'waiting-validators',
+      hash: '',
+      note: 'Another tab is submitting the same joke — waiting for it to finish so the two submissions are not mixed up…',
+    })
+    await sleep(1000)
+  }
+}
+
+interface SubmitClaim {
+  hash: string
+  at: number
+}
+
+type SubmitClaims = Record<string, SubmitClaim>
+
+function readSubmitClaims(): SubmitClaims {
+  const raw = storageGet(SUBMIT_CLAIMS_KEY)
+  if (!raw) return {}
+  try {
+    const parsed = JSON.parse(raw) as SubmitClaims
+    if (parsed === null || typeof parsed !== 'object') return {}
+    const now = Date.now()
+    const pruned: SubmitClaims = {}
+    for (const [id, claim] of Object.entries(parsed)) {
+      if (
+        claim &&
+        typeof claim.hash === 'string' &&
+        typeof claim.at === 'number' &&
+        now - claim.at <= SUBMIT_CLAIM_TTL_MS
+      ) {
+        pruned[id] = claim
+      }
+    }
+    return pruned
+  } catch {
+    return {}
+  }
+}
+
+/** True when this id is claimed by a DIFFERENT tx hash than ours. */
+function isClaimedByOther(id: number, hash: string): boolean {
+  const claim = readSubmitClaims()[String(id)]
+  return claim !== undefined && claim.hash !== hash
+}
+
+/**
+ * Claim an id under our tx hash. Returns false when another tx already
+ * claimed it (the caller should re-scan for the next unclaimed match).
+ */
+function claimJokeId(id: number, hash: string): boolean {
+  const claims = readSubmitClaims()
+  const existing = claims[String(id)]
+  if (existing !== undefined && existing.hash !== hash) return false
+  claims[String(id)] = { hash, at: Date.now() }
+  storageSet(SUBMIT_CLAIMS_KEY, JSON.stringify(claims))
+  return true
+}
+
 // --- High-level actions -----------------------------------------------------
 
 export async function submitJoke(
@@ -598,13 +810,28 @@ export async function submitJoke(
   tokenSymbol: string,
   onProgress?: (p: TxProgress) => void,
 ): Promise<{ hash: string; joke: Joke }> {
-  const before = await fetchJokeCount().catch(() => 0)
-  const { hash } = await writeAndFinalize(
-    w,
-    'submit_joke',
-    [jokeText, tokenName, tokenSymbol],
-    { onProgress },
-  )
+  // Layer 1 — serialize identical submits across tabs. `before` is
+  // snapshotted AFTER the lock is held (or the wait gives up), so a tab
+  // that waited sees the other tab's joke already appended and its scan
+  // range starts past it. The lock is released in the finally below, on
+  // success and on every throw, and expires after 5 minutes even if a
+  // tab crashes mid-submit.
+  const lockKey = submitLockKey(w.address, jokeText, tokenName, tokenSymbol)
+  let lockToken = tryAcquireSubmitLock(lockKey)
+  if (lockToken === null) {
+    await waitForSubmitLock(lockKey, onProgress)
+    lockToken = tryAcquireSubmitLock(lockKey)
+    // Still held after the wait: proceed anyway rather than hang
+    // forever; the claim registry below is the backstop.
+  }
+  try {
+    const before = await fetchJokeCount().catch(() => 0)
+    const { hash } = await writeAndFinalize(
+      w,
+      'submit_joke',
+      [jokeText, tokenName, tokenSymbol],
+      { onProgress },
+    )
   onProgress?.({
     phase: 'reading-back',
     hash,
@@ -660,6 +887,11 @@ export async function submitJoke(
       }
       const submitter = (j.submitter ?? '').trim().toLowerCase()
       if (submitter && submitter !== wantSubmitter) continue
+      // Layer 2 — claim registry backstop: skip an id another tx already
+      // claimed, so two identical concurrent submits never return the
+      // same first id even if the lock above was bypassed (wait expired,
+      // storage unavailable in one tab, or a stale lock).
+      if (isClaimedByOther(j.id, hash)) continue
       return j
     }
     return null
@@ -685,8 +917,37 @@ export async function submitJoke(
       `CONSENSUS_FAILED: the submit transaction finalized (${hash}) but the joke was not found on the board afterwards. The validators could not agree on a verdict, so the joke was not saved. Nothing was charged beyond the submit fee.`,
     )
   }
+  // Claim the id we are about to return under our tx hash, so a
+  // concurrent identical submit in another tab skips it. If another tab
+  // claimed it in the tiny window between our scan and this claim,
+  // re-scan once for the next unclaimed match (findMine now skips the
+  // claimed id). If that also finds nothing, keep the scanned joke
+  // rather than misreporting a joke that does exist as a failure.
+  let claimedJoke = joke
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (claimJokeId(claimedJoke.id, hash)) break
+    let next: Joke | null = null
+    try {
+      next = await pollUntil(findMine, (j) => j !== null, {
+        timeoutMs: 30_000,
+        onTick: () =>
+          onProgress?.({
+            phase: 'reading-back',
+            hash,
+            note: 'Finalized. Reading back the LLM verdict from the contract…',
+          }),
+      })
+    } catch {
+      next = null
+    }
+    if (next === null) break
+    claimedJoke = next
+  }
   onProgress?.({ phase: 'confirmed', hash, note: 'Verdict is on-chain.' })
-  return { hash, joke }
+  return { hash, joke: claimedJoke }
+  } finally {
+    if (lockToken !== null) releaseSubmitLock(lockKey, lockToken)
+  }
 }
 
 export async function launchToken(
