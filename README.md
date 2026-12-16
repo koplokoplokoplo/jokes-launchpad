@@ -12,14 +12,10 @@ jokes can launch a token, and launched tokens trade on a bonding curve.
 - **Contract (v5, current):** `0x78D8245F7Ae6449717533BA974a1b50BCcB370B8`
 - **Explorer:** https://explorer-studio.genlayer.com/address/0x78D8245F7Ae6449717533BA974a1b50BCcB370B8
 - **Contract source:** `contracts/jokes_launchpad_v5.py`
-- **v4 contract (superseded, still live):** `0x7eE7364043d8017E9d1cC7A1Dd9ffeE4403E59Ba`; its
-  22 jokes (4 approved, 3 launched) stay there. v5 starts fresh (joke ids restart at 0).
-- **v3 contract (superseded, still live):** `0x48C60521E50b97a36113A7B5cC08BdB28D14DD7c`; its
-  test joke stays there. v4 starts fresh (joke ids restart at 0).
-- **v2 contract (superseded, still live):** `0x13625C466e5a7A33d5152Ceb51ffDB63fB985AB3`; its
-  83 jokes and 14 launched tokens stay there. v3 starts fresh (joke ids restart at 0).
-- **v1 contract (superseded, still live):** `0x8F60d40f0FCBFd5225b03fF554b907CF25a47b5d`; its
-  $ALONE / $SARCASM / $GASLIT stay there.
+- **v4 contract:** `0x7eE7364043d8017E9d1cC7A1Dd9ffeE4403E59Ba`
+- **v3 contract:** `0x48C60521E50b97a36113A7B5cC08BdB28D14DD7c`
+- **v2 contract:** `0x13625C466e5a7A33d5152Ceb51ffDB63fB985AB3`
+- **v1 contract:** `0x8F60d40f0FCBFd5225b03fF554b907CF25a47b5d`
 
 ## Contents
 
