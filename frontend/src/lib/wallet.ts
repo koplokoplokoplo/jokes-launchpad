@@ -10,7 +10,7 @@ import type {
   Address,
   EIP1193Provider,
 } from 'viem'
-import { CHAIN_ID, RPC_URL, EXPLORER, STUDIO_URL } from './config'
+import { CHAIN_ID, RPC_URL, EXPLORER } from './config'
 
 export interface DiscoveredWallet {
   uuid: string
@@ -174,4 +174,3 @@ export async function reconnectBrowserWallet(
   return { address, provider: wallet.provider }
 }
 
-export const FAUCET_HINT = `${STUDIO_URL} — open Studio, create a wallet, and use sim_fundAccount / the Studio faucet to fund it with test GEN.`

@@ -41,7 +41,7 @@ export function VerdictBadge({ verdict }: { verdict: string }) {
   return <span className={`badge ${cls}`}>{v === '' ? 'PENDING' : v}</span>
 }
 
-// Contract limits (contracts/jokes_launchpad.py — submit_joke):
+// Contract limits (contracts/jokes_launchpad_v5.py — submit_joke):
 // joke 1–2000 chars, token name 1–64, token symbol 1–12. The form
 // enforces exactly these — nothing is truncated silently.
 const JOKE_MIN = 10

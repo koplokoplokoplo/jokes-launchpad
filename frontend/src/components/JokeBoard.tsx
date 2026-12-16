@@ -15,10 +15,6 @@ import type { WalletState } from './WalletBar'
 import { VerdictBadge } from './SubmitJoke'
 import TxStatus from './TxStatus'
 
-export interface BoardJoke extends Joke {
-  launching?: boolean
-}
-
 function Score({ label, value }: { label: string; value: number | null }) {
   return (
     <span className="score" title={`${label}: ${value ?? 'not scored yet'}`}>

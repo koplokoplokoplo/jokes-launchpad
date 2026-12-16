@@ -818,7 +818,7 @@ function claimJokeId(id: number, hash: string): boolean {
 // the pre-submit guard can only see what this browser has read).
 //
 // Normalization MUST match duplicate_key() in
-// contracts/jokes_launchpad_v4.py exactly, or the guard and the contract
+// contracts/jokes_launchpad_v5.py exactly, or the guard and the contract
 // would disagree about what counts as identical: the joke text, trimmed
 // only — case, internal spacing, and punctuation untouched. Token name
 // and symbol are NOT part of the duplicate identity.
@@ -1320,11 +1320,6 @@ export function quoteSell(
   return { refund: refundForSell(supply, tokenAmount), priceBefore, priceAfter }
 }
 
-/** Total GEN (wei) the curve is worth at this supply: integral(0..supply). */
-export function integralTo(supply: bigint): bigint {
-  return supply * CURVE_P0 + (CURVE_K * supply * (supply - 1n)) / 2n
-}
-
 /** Integral cost of minting n tokens starting at supply S. */
 export function costToBuy(supply: bigint, n: bigint): bigint {
   return n * CURVE_P0 + CURVE_K * (n * supply + (n * (n - 1n)) / 2n)
@@ -1346,29 +1341,6 @@ export function maxAffordable(supply: bigint, amount: bigint): bigint {
     else hi = mid - 1n
   }
   return lo
-}
-
-/**
- * Largest sell amount T (0 <= T <= min(balance, supply)) whose refund
- * the reserve can actually pay.
- *
- * On the v2 contract this is trivially the whole balance: the reserve
- * always equals integral(0..supply) and a sell's refund is exactly the
- * integral over the range it burns, so ANY partial sell is payable and
- * selling all returns the whole reserve. The v1 curve was insolvent
- * for partial sells (verified on-chain 2026-12-11, $GASLIT: selling
- * 50,000 of 100,000 refunded 0.0525 GEN, more than half the 0.1 GEN
- * reserve, and the remaining 50,000 could not be sold — the contract
- * rejected it). v2 fixes that by construction; this function stays so
- * callers keep one sellable-cap check, and it now just returns the cap.
- */
-export function maxSellable(
-  supply: bigint,
-  _reserve: bigint,
-  balance: bigint,
-): bigint {
-  const cap = balance < supply ? balance : supply
-  return cap <= 0n ? 0n : cap
 }
 
 // ---------------------------------------------------------------------------

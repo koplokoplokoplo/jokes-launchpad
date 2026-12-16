@@ -2,8 +2,8 @@ import { STUDIO_URL } from '../lib/config'
 
 /**
  * Static FAQ — every answer is a verified fact from the contract source
- * (contracts/jokes_launchpad_v2.py) or from on-chain tests
- * (v1: Bang's test 2026-12-11; v2: 2026-12-11). No invented links: the
+ * (contracts/jokes_launchpad_v5.py) or from on-chain tests
+ * (v5: 2026-12-16–17). No invented links: the
  * only links are the repo, the contract explorer, and the GenLayer
  * docs/Studio that already exist.
  */

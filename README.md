@@ -41,7 +41,7 @@ jokes can launch a token, and launched tokens trade on a bonding curve.
 
 ## The trust problem it solves
 
-Anyone can launch a meme token; the hard part is knowing whether the joke
+Anyone can launch a meme token anywhere; the hard part is knowing whether the joke
 behind it is actually funny and original, or a recycled classic with a fresh
 ticker slapped on. A launchpad that lets the *submitter* grade their own joke
 is not a filter at all.
@@ -207,7 +207,11 @@ the connected submitter (board, detail page, and the post-submit result
 card) and shows "Only the submitter can launch this token." to everyone
 else; every launch call site also guards on submitter before sending, and
 a contract revert surfaces as a friendly "Only the joke's submitter can
-launch this token" message. **Trade-off:** an APPROVED joke whose
+launch this token" message. The board no longer shows the long launch
+explainer box (2026-12-17, Bang: the short "Only the submitter can launch
+this token." line is enough; the same box stays on the detail page and
+the post-submit result card), and the Portfolio marks tokens the
+connected wallet launched with a "Launched by you" badge. **Trade-off:** an APPROVED joke whose
 submitter never launches stays unlaunched forever — nobody else can
 launch it on their behalf. Verified on-chain 2026-12-16
 (`scripts/v5_test.mjs`, 13 submit attempts: 2 APPROVED, 10 REJECTED, 1
@@ -588,7 +592,8 @@ the matching route):
 - `/trade`: Trade panel (clicking a portfolio row opens it with that
   token armed).
 - `/portfolio`: Your portfolio: every launched token the wallet holds,
-  with balance, sell-all value and share of supply.
+  with balance, sell-all value and share of supply. Tokens the connected
+  wallet itself launched carry a "Launched by you" badge.
 - `/faq`: FAQ.
 - `/joke/:id`: one joke's detail + trade panel.
 
