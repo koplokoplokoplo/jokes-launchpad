@@ -829,10 +829,32 @@ export function normalizeSubmission(
 }
 
 /**
+ * Ask the v3 contract directly whether an identical submission is
+ * already recorded, via the is_duplicate view. One read-only call (no
+ * signature, no fee) that does not fetch the board at all — this is the
+ * primary guard path. Returns null when the view cannot be read, so the
+ * caller can fall back to the board scan instead of guessing.
+ */
+export async function isDuplicateOnChain(
+  jokeText: string,
+  tokenName: string,
+  tokenSymbol: string,
+): Promise<boolean | null> {
+  const n = normalizeSubmission(jokeText, tokenName, tokenSymbol)
+  try {
+    return toBool(await read('is_duplicate', [n.text, n.name, n.symbol]))
+  } catch {
+    return null
+  }
+}
+
+/**
  * Find an already-recorded joke identical to the draft (any submitter),
  * or null. Reads the board list (single get_jokes call); it drops the
  * hidden RST test records, but those live on the v2 contract, not v3,
  * and the contract check below is the source of truth anyway.
+ * This is now the fallback / id-lookup path only — the primary guard
+ * is isDuplicateOnChain above.
  */
 export async function findIdenticalJoke(
   jokeText: string,
@@ -853,6 +875,34 @@ export async function findIdenticalJoke(
   } catch {
     return null // read failed: do not block the submit on a guard read
   }
+}
+
+/**
+ * The duplicate guard: confirm via the contract's is_duplicate view
+ * first, and only look up the existing record (for the notice link)
+ * when the contract confirms a duplicate. If the view cannot be read,
+ * fall back to the board scan. `confirmed` is true exactly when a
+ * duplicate is known to exist — even when the record lookup returns
+ * null, the submit must still be blocked, with a link-less notice.
+ */
+export async function findDuplicate(
+  jokeText: string,
+  tokenName: string,
+  tokenSymbol: string,
+): Promise<{ confirmed: boolean; joke: Joke | null }> {
+  const onChain = await isDuplicateOnChain(jokeText, tokenName, tokenSymbol)
+  if (onChain === true) {
+    // Confirmed by the contract; the scan below runs only in this
+    // confirmed-duplicate case, to find the id for the notice link.
+    return {
+      confirmed: true,
+      joke: await findIdenticalJoke(jokeText, tokenName, tokenSymbol),
+    }
+  }
+  if (onChain === false) return { confirmed: false, joke: null }
+  // View unreadable: fall back to the board scan.
+  const joke = await findIdenticalJoke(jokeText, tokenName, tokenSymbol)
+  return { confirmed: joke !== null, joke }
 }
 
 export function isDuplicateSubmission(e: unknown): boolean {
@@ -901,11 +951,14 @@ export async function submitJoke(
   try {
     // v3 duplicate guard (UX only): if an identical submission is
     // already recorded, block BEFORE the wallet prompt, so the user
-    // pays no fee and signs nothing. The contract remains the source
-    // of truth for duplicates this browser has not seen (another
-    // wallet, another device) — see the revert handling below.
-    const already = await findIdenticalJoke(jokeText, tokenName, tokenSymbol)
-    if (already) throw duplicateError(already)
+    // pays no fee and signs nothing. The guard asks the contract's
+    // is_duplicate view first (one read, no board fetch); the board
+    // scan is only a fallback when the view cannot be read. The
+    // contract remains the source of truth for duplicates this
+    // browser has not seen (another wallet, another device) — see
+    // the revert handling below.
+    const already = await findDuplicate(jokeText, tokenName, tokenSymbol)
+    if (already.confirmed) throw duplicateError(already.joke)
     const before = await fetchJokeCount().catch(() => 0)
     let hash: string
     try {
@@ -928,8 +981,8 @@ export async function submitJoke(
         /identical joke already submitted/i.test(msg) ||
         /FINISHED_WITH_ERROR/i.test(msg)
       ) {
-        const dup = await findIdenticalJoke(jokeText, tokenName, tokenSymbol)
-        if (dup) throw duplicateError(dup)
+        const dup = await findDuplicate(jokeText, tokenName, tokenSymbol)
+        if (dup.confirmed) throw duplicateError(dup.joke)
       }
       throw e
     }
