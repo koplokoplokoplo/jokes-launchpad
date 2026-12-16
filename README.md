@@ -9,11 +9,13 @@ jokes can launch a token, and launched tokens trade on a bonding curve.
 
 - **Live demo:** https://jokeslaunch.vercel.app
 - **Chain:** GenLayer Studionet (chain id 61999, RPC https://studio.genlayer.com/api)
-- **Contract (v2, current):** `0x13625C466e5a7A33d5152Ceb51ffDB63fB985AB3`
-- **Explorer:** https://explorer-studio.genlayer.com/address/0x13625C466e5a7A33d5152Ceb51ffDB63fB985AB3
-- **Contract source:** `contracts/jokes_launchpad_v2.py`
+- **Contract (v3, current):** `0x48C60521E50b97a36113A7B5cC08BdB28D14DD7c`
+- **Explorer:** https://explorer-studio.genlayer.com/address/0x48C60521E50b97a36113A7B5cC08BdB28D14DD7c
+- **Contract source:** `contracts/jokes_launchpad_v3.py`
+- **v2 contract (superseded, still live):** `0x13625C466e5a7A33d5152Ceb51ffDB63fB985AB3`; its
+  83 jokes and 14 launched tokens stay there. v3 starts fresh (joke ids restart at 0).
 - **v1 contract (superseded, still live):** `0x8F60d40f0FCBFd5225b03fF554b907CF25a47b5d`; its
-  $ALONE / $SARCASM / $GASLIT stay there. v2 starts fresh (joke ids restart at 0).
+  $ALONE / $SARCASM / $GASLIT stay there.
 
 ## Contents
 
@@ -174,7 +176,32 @@ confirms. GenLayer writes carry exact amounts; there is no slippage setting.
 
 ## Deployments
 
-### v2 (current)
+### v3 (current)
+
+| Item | Value |
+| --- | --- |
+| Chain | Studionet (chain ID 61999), RPC `https://studio.genlayer.com/api` |
+| Contract | `0x48C60521E50b97a36113A7B5cC08BdB28D14DD7c` |
+| Explorer | https://explorer-studio.genlayer.com/address/0x48C60521E50b97a36113A7B5cC08BdB28D14DD7c |
+| Deploy tx | `0xe6dd5c74f7554de0973c788115f8bda0402b1ea25a3ba67f4924e6f05a0a541d` |
+| Deployer | `0x9480bb0Dc7aAe5b13B239132105083481eE94f8C` |
+| Contract version | v0.3.0, `py-genlayer:1jb45aa8ynh2a9c9xn3b7qqh8sm5q93hwfp7jqmwsfhh8jpz09h6` |
+| Source | `contracts/jokes_launchpad_v3.py` |
+
+v3 adds atomic duplicate rejection: an identical submission (same joke
+text + token name + token symbol, normalized: text and name trimmed,
+symbol trimmed and uppercased) is rejected in `submit_joke` before the
+LLM jury runs, from any wallet or device, so no duplicate record is ever
+appended. The key is stored only when the joke is actually appended, so
+a verbatim resubmit after a consensus failure stays allowed. Different
+text with the same symbol is allowed; the same text with a different
+name or symbol is allowed. The frontend also guards before the wallet
+prompt (and shows a link to the existing joke), but the contract check
+is the source of truth. v3 starts fresh (joke ids restart at 0); the v2
+board (83 jokes, 14 launched tokens) stays on-chain at the v2 address
+below and is not rendered by the site.
+
+### v2 (superseded, still live)
 
 | Item | Value |
 | --- | --- |
@@ -311,7 +338,7 @@ key in `gltest.config.yaml`.
 
 ```bash
 # validate the contract compiles on Studio, then deploy (from repo root)
-node scripts/deploy.mjs [path-to-contract.py]   # default: contracts/jokes_launchpad_v2.py
+node scripts/deploy.mjs [path-to-contract.py]   # default: contracts/jokes_launchpad_v3.py
 
 # reads / writes / wait for a decision
 node scripts/call.mjs read  <method> '<args-json>'
@@ -407,7 +434,7 @@ npm run build    # production build (tsc + vite)
 ### Config
 
 Single source of truth: `frontend/src/lib/config.ts`. A fresh clone runs
-against the live v2 contract with no setup; `frontend/.env` (or the
+against the live v3 contract with no setup; `frontend/.env` (or the
 Vercel project env vars) can override the address to point at another
 deployment:
 
@@ -579,7 +606,7 @@ Offline: `python3 tests/test_curve_math.py` and
 
 Frontend deploys to Vercel from this repo (`jokes-launchpad` project,
 domain `jokeslaunch.vercel.app`, GitHub-linked auto-deploy on push to
-main). No env vars are required; the app defaults to the live v2
+main). No env vars are required; the app defaults to the live v3
 contract; see `frontend/.env.example` for the optional override.
 
 A note on v1: a one-off page once existed to sell back tokens stranded

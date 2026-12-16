@@ -801,6 +801,80 @@ function claimJokeId(id: number, hash: string): boolean {
   return true
 }
 
+// --- Duplicate rejection (v3 contract) -------------------------------------
+//
+// The v3 contract rejects an identical submission (same joke text + token
+// name + token symbol, normalized: text and name trimmed, symbol trimmed
+// and uppercased) BEFORE the LLM jury runs, from any wallet or device.
+// The contract check is the source of truth; the helpers below are the
+// frontend companion: a pre-submit guard (no wallet prompt, no fee when
+// the joke is already recorded) and graceful handling of the contract
+// revert (which is how a cross-device duplicate surfaces, since the
+// pre-submit guard can only see what this browser has read).
+//
+// Normalization MUST match duplicate_key() in
+// contracts/jokes_launchpad_v3.py exactly, or the guard and the contract
+// would disagree about what counts as identical.
+
+export function normalizeSubmission(
+  jokeText: string,
+  tokenName: string,
+  tokenSymbol: string,
+): { text: string; name: string; symbol: string } {
+  return {
+    text: jokeText.trim(),
+    name: tokenName.trim(),
+    symbol: tokenSymbol.trim().toUpperCase(),
+  }
+}
+
+/**
+ * Find an already-recorded joke identical to the draft (any submitter),
+ * or null. Reads the board list (single get_jokes call); it drops the
+ * hidden RST test records, but those live on the v2 contract, not v3,
+ * and the contract check below is the source of truth anyway.
+ */
+export async function findIdenticalJoke(
+  jokeText: string,
+  tokenName: string,
+  tokenSymbol: string,
+): Promise<Joke | null> {
+  const want = normalizeSubmission(jokeText, tokenName, tokenSymbol)
+  try {
+    const jokes = await fetchJokes()
+    return (
+      jokes.find(
+        (j) =>
+          j.text.trim() === want.text &&
+          j.name.trim() === want.name &&
+          j.symbol.trim().toUpperCase() === want.symbol,
+      ) ?? null
+    )
+  } catch {
+    return null // read failed: do not block the submit on a guard read
+  }
+}
+
+export function isDuplicateSubmission(e: unknown): boolean {
+  const msg = e instanceof Error ? e.message : String(e)
+  return /DUPLICATE_SUBMISSION|identical joke already submitted/i.test(msg)
+}
+
+/** Existing joke id embedded in a DUPLICATE_SUBMISSION error, if any. */
+export function duplicateJokeIdFromError(e: unknown): number | null {
+  const msg = e instanceof Error ? e.message : String(e)
+  const m = msg.match(/existing joke id (\d+)/)
+  return m ? Number(m[1]) : null
+}
+
+function duplicateError(existing: Joke | null): Error {
+  return new Error(
+    existing
+      ? `DUPLICATE_SUBMISSION: identical joke already submitted (existing joke id ${existing.id}). See the existing joke instead of submitting it again.`
+      : 'DUPLICATE_SUBMISSION: identical joke already submitted. See the existing joke instead of submitting it again.',
+  )
+}
+
 // --- High-level actions -----------------------------------------------------
 
 export async function submitJoke(
@@ -825,13 +899,40 @@ export async function submitJoke(
     // forever; the claim registry below is the backstop.
   }
   try {
+    // v3 duplicate guard (UX only): if an identical submission is
+    // already recorded, block BEFORE the wallet prompt, so the user
+    // pays no fee and signs nothing. The contract remains the source
+    // of truth for duplicates this browser has not seen (another
+    // wallet, another device) — see the revert handling below.
+    const already = await findIdenticalJoke(jokeText, tokenName, tokenSymbol)
+    if (already) throw duplicateError(already)
     const before = await fetchJokeCount().catch(() => 0)
-    const { hash } = await writeAndFinalize(
-      w,
-      'submit_joke',
-      [jokeText, tokenName, tokenSymbol],
-      { onProgress },
-    )
+    let hash: string
+    try {
+      ;({ hash } = await writeAndFinalize(
+        w,
+        'submit_joke',
+        [jokeText, tokenName, tokenSymbol],
+        { onProgress },
+      ))
+    } catch (e) {
+      // A duplicate the pre-submit guard could not see (submitted from
+      // another wallet/device after our guard read, or while this
+      // browser was offline) surfaces here as a contract revert: the
+      // duplicate check runs before any judging, so the tx finishes
+      // with an error. Confirm against the board and report it as a
+      // duplicate with a link, not as a generic failure — and never as
+      // a consensus failure, which means something else entirely.
+      const msg = e instanceof Error ? e.message : String(e)
+      if (
+        /identical joke already submitted/i.test(msg) ||
+        /FINISHED_WITH_ERROR/i.test(msg)
+      ) {
+        const dup = await findIdenticalJoke(jokeText, tokenName, tokenSymbol)
+        if (dup) throw duplicateError(dup)
+      }
+      throw e
+    }
   onProgress?.({
     phase: 'reading-back',
     hash,
@@ -1299,6 +1400,8 @@ export function humanizeError(e: unknown): string {
     return 'Your wallet is on the wrong network — switch it to GenLayer Studionet (chain 61999) and try again.'
   if (/timeout|timed out/i.test(msg))
     return 'The network took too long to answer — the transaction may still finalize. Check the explorer before retrying.'
+  if (/DUPLICATE_SUBMISSION|identical joke already submitted/i.test(msg))
+    return 'This exact joke was already submitted. See the existing joke instead of submitting it again.'
   if (/CONSENSUS_FAILED|UNDETERMINED|MAJORITY_DISAGREE|NONDET_DISAGREE/i.test(msg))
     return 'Consensus failed. The validators could not agree on a verdict, so this joke was not saved. Nothing was charged beyond the submit fee. Try again.'
   return 'Transaction failed — please try again.'

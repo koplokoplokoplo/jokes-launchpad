@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import {
+  duplicateJokeIdFromError,
   fetchJokes,
   failedRules,
   humanizeError,
   isConsensusFailure,
+  isDuplicateSubmission,
   launchToken,
   recordMyTx,
   submitJoke,
@@ -131,6 +133,12 @@ export default function SubmitJoke({
       ? saved
       : null
   })
+  // Duplicate submission (v3 contract): this exact joke, name and
+  // symbol were already submitted, so the contract rejected the new
+  // one before judging. The draft is kept so the user can edit it into
+  // something new; the notice links to the existing joke.
+  const [duplicate, setDuplicate] = useState<{ jokeId: number | null } | null>(null)
+  const dismissDuplicate = () => setDuplicate(null)
   const [usedSymbols, setUsedSymbols] = useState<Set<string>>(new Set())
   const [touched, setTouched] = useState({ joke: false, name: false, symbol: false })
   const [launching, setLaunching] = useState(false)
@@ -158,6 +166,7 @@ export default function SubmitJoke({
     setLaunchProgress(null)
     setLaunchError('')
     dismissConsensusFailed()
+    dismissDuplicate()
   }
 
   const tryAnother = () => {
@@ -240,6 +249,7 @@ export default function SubmitJoke({
     setTouched({ joke: false, name: false, symbol: false })
     setDraftRestored(false)
     dismissConsensusFailed()
+    dismissDuplicate()
     try {
       window.localStorage.removeItem(DRAFT_KEY)
     } catch {
@@ -257,6 +267,7 @@ export default function SubmitJoke({
     setResult(null)
     setProgress(null)
     dismissConsensusFailed()
+    dismissDuplicate()
     try {
       const { hash, joke } = await submitJoke(
         wallet,
@@ -307,6 +318,15 @@ export default function SubmitJoke({
         } catch {
           /* ignore */
         }
+        setError('')
+        setErrorDetail('')
+      } else if (isDuplicateSubmission(e)) {
+        // Duplicate gets its own notice with a link to the existing
+        // joke, not the generic error card and never the consensus
+        // notice: the joke WAS saved, just not by this submission.
+        // The draft is deliberately NOT cleared, so the user can edit
+        // it into a different joke instead of starting over.
+        setDuplicate({ jokeId: duplicateJokeIdFromError(e) })
         setError('')
         setErrorDetail('')
       } else {
@@ -522,12 +542,55 @@ export default function SubmitJoke({
           </div>
         </div>
       )}
+      {/* Duplicate notice (v3 contract): this exact joke, name and
+          symbol were already submitted, so the new submission was
+          rejected before judging and nothing was charged beyond the
+          submit fee (or nothing at all, when the pre-submit guard
+          caught it before the wallet prompt). The draft is kept below
+          so the user can edit it into a different joke. */}
+      {duplicate && (
+        <div className="consensus-notice" role="alert" aria-live="polite">
+          <div className="consensus-notice-head">
+            <strong>Already submitted.</strong>
+            <button
+              className="tx-dismiss"
+              onClick={dismissDuplicate}
+              aria-label="Dismiss duplicate notice"
+              type="button"
+            >
+              ×
+            </button>
+          </div>
+          <p>
+            This exact joke, token name and symbol were already
+            submitted, so the new submission was rejected before judging.
+            Nothing new was recorded on-chain.
+          </p>
+          {duplicate.jokeId !== null && (
+            <p className="muted small">
+              Existing joke ·{' '}
+              <a href={`/joke/${duplicate.jokeId}`} onClick={(ev) => { ev.preventDefault(); navigate(`/joke/${duplicate.jokeId}`) }}>
+                Joke #{duplicate.jokeId}
+              </a>
+            </p>
+          )}
+          <div className="launch-notice-actions">
+            <button
+              className="btn btn-ghost btn-sm"
+              onClick={dismissDuplicate}
+              type="button"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
       {/* One result, one card. While the submit is in flight the
           TxStatus shows the lifecycle; once the verdict is known the
           verdict card carries the tx status too — the old code showed
           both stacked, and × closed only the tx card while the verdict
           card stayed with no dismiss and no next step. */}
-      {!result && !consensusFailed && (
+      {!result && !consensusFailed && !duplicate && (
         <TxStatus
           progress={progress}
           error={error}
