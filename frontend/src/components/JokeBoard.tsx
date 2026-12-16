@@ -4,6 +4,7 @@ import {
   formatGen,
   formatTokenCount,
   humanizeError,
+  isSubmitter,
   launchToken,
   recordMyTx,
   type Joke,
@@ -197,7 +198,10 @@ export default function JokeBoard({
   }, [load])
 
   const launch = async (j: Joke) => {
-    if (!wallet || launchingId !== null) return
+    // Contract-side, only the submitter can launch (v5); the button
+    // below is hidden for everyone else, this is a belt-and-braces
+    // guard so a stale render can never send the doomed tx.
+    if (!wallet || launchingId !== null || !isSubmitter(wallet.address, j)) return
     setLaunchingId(j.id)
     setTxError('')
     setTxErrorDetail('')
@@ -417,23 +421,27 @@ export default function JokeBoard({
               <p className="launch-hint">
                 Approved — but not launched yet. Launching is a{' '}
                 <strong>separate transaction</strong> (about 37 seconds)
-                that anyone can send — the sender pays the small consensus
-                fee. Until it lands this token cannot be bought or sold.
+                that only the joke&apos;s submitter can send — the
+                submitter pays the small consensus fee. Until it lands
+                this token cannot be bought or sold.
               </p>
             )}
             <div className="joke-actions">
-              {j.verdict.toUpperCase() === 'APPROVED' && !j.launched && (
+              {j.verdict.toUpperCase() === 'APPROVED' && !j.launched && wallet && isSubmitter(wallet.address, j) && (
                 <button
                   className="btn btn-primary btn-sm"
                   onClick={(e) => {
                     e.stopPropagation()
                     void launch(j)
                   }}
-                  disabled={!wallet || launchingId !== null}
-                  title={!wallet ? 'Connect your wallet to launch' : 'Launch this token on the bonding curve'}
+                  disabled={launchingId !== null}
+                  title="Launch this token on the bonding curve"
                 >
                   {launchingId === j.id ? 'Launching…' : '🚀 Launch token'}
                 </button>
+              )}
+              {j.verdict.toUpperCase() === 'APPROVED' && !j.launched && wallet && !isSubmitter(wallet.address, j) && (
+                <span className="muted small">Only the submitter can launch this token.</span>
               )}
               {j.launched && (
                 <button

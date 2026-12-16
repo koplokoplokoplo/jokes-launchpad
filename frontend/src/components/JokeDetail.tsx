@@ -9,6 +9,7 @@ import {
   formatTokenCount,
   getMyTxs,
   humanizeError,
+  isSubmitter,
   launchToken,
   priceAt,
   recordMyTx,
@@ -139,7 +140,10 @@ export default function JokeDetail({
   }, [joke, notFound, id])
 
   const launch = async () => {
-    if (!wallet || !joke || launching) return
+    // Contract-side, only the submitter can launch (v5); the button
+    // below is hidden for everyone else, this is a belt-and-braces
+    // guard so a stale render can never send the doomed tx.
+    if (!wallet || !joke || launching || !isSubmitter(wallet.address, joke)) return
     setLaunching(true)
     setTxError('')
     setTxErrorDetail('')
@@ -281,18 +285,23 @@ export default function JokeDetail({
           <div className="launch-notice" role="note">
             <strong>Approved — but not launched yet.</strong> Approval is only
             step 2 of 3: launching is a <em>separate transaction</em> (about
-            37 seconds to finalize) that anyone can send — the sender pays
-            the small consensus fee. Until it lands,
-            this token cannot be bought or sold.
+            37 seconds to finalize) that only the joke&apos;s submitter can
+            send — the submitter pays the small consensus fee. Until it
+            lands, this token cannot be bought or sold.
             <div className="launch-notice-actions">
-              <button
-                className="btn btn-primary"
-                onClick={() => void launch()}
-                disabled={!wallet || launching}
-                title={!wallet ? 'Connect your wallet to launch' : 'Launch this token on the bonding curve'}
-              >
-                {launching ? 'Launching…' : '🚀 Launch token now'}
-              </button>
+              {wallet && isSubmitter(wallet.address, joke) && (
+                <button
+                  className="btn btn-primary"
+                  onClick={() => void launch()}
+                  disabled={launching}
+                  title="Launch this token on the bonding curve"
+                >
+                  {launching ? 'Launching…' : '🚀 Launch token now'}
+                </button>
+              )}
+              {wallet && !isSubmitter(wallet.address, joke) && (
+                <span className="muted small">Only the submitter can launch this token.</span>
+              )}
               {!wallet && (
                 <span className="muted small">Connect a wallet to launch.</span>
               )}

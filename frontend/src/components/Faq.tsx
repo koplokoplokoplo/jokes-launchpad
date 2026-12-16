@@ -47,11 +47,11 @@ const ITEMS: { q: string; body: React.ReactNode }[] = [
       <p>
         Approval is only step 2 of 3. Launching is a{' '}
         <strong>separate transaction</strong> (about 37 seconds to
-        finalize, observed) — anyone can send it, not just the submitter,
-        and whoever sends it pays the small consensus fee.
-        Until the launch transaction lands, the token does not exist yet
-        and cannot be bought or sold. Look for the{' '}
-        <strong>🚀 Launch token</strong> button on the approved joke card.
+        finalize, observed) — only you, the submitter, can send it, and
+        you pay the small consensus fee. Until the launch transaction
+        lands, the token does not exist yet and cannot be bought or sold.
+        Look for the <strong>🚀 Launch token</strong> button on the
+        approved joke card.
       </p>
     ),
   },

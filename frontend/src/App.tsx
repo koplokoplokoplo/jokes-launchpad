@@ -378,9 +378,9 @@ export default function App() {
                   </li>
                   <li>
                     <strong>3 · Launch</strong> — APPROVED jokes need a separate
-                    launch transaction (~37 sec) that anyone can send; the
-                    sender pays the small consensus fee. Then anyone can buy
-                    and sell on the curve.
+                    launch transaction (~37 sec) that only the submitter can
+                    send; the submitter pays the small consensus fee. Then
+                    anyone can buy and sell on the curve.
                   </li>
                 </ol>
               </div>

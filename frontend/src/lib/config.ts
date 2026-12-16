@@ -1,7 +1,7 @@
 /**
  * Single source of truth for chain + contract config.
  *
- * A fresh clone runs against the live v4 contract by default;
+ * A fresh clone runs against the live v5 contract by default;
  * set VITE_CONTRACT_ADDRESS in .env (or the Vercel project settings)
  * to point at a different deployment. An unset, zero, or malformed
  * value falls back to the default below.
@@ -11,9 +11,9 @@ export const RPC_URL = 'https://studio.genlayer.com/api'
 export const EXPLORER = 'https://explorer-studio.genlayer.com'
 export const STUDIO_URL = 'https://studio.genlayer.com'
 
-/** Live v4 contract on GenLayer Studionet (see README "Deployments"). */
+/** Live v5 contract on GenLayer Studionet (see README "Deployments"). */
 const DEFAULT_CONTRACT_ADDRESS =
-  '0x7eE7364043d8017E9d1cC7A1Dd9ffeE4403E59Ba' as const
+  '0x78D8245F7Ae6449717533BA974a1b50BCcB370B8' as const
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000'
 
 const envAddress = (

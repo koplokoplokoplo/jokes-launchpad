@@ -1090,6 +1090,18 @@ export async function submitJoke(
   }
 }
 
+/** True when the connected wallet is the joke's submitter — the only
+ * wallet allowed to launch its token (v5 rule). Addresses are compared
+ * case-insensitively; an empty submitter never matches. */
+export function isSubmitter(
+  address: string | undefined | null,
+  joke: { submitter: string },
+): boolean {
+  const a = (address ?? '').trim().toLowerCase()
+  const s = (joke.submitter ?? '').trim().toLowerCase()
+  return a !== '' && s !== '' && a === s
+}
+
 export async function launchToken(
   w: WriteAccount,
   jokeId: number,
@@ -1441,6 +1453,8 @@ export function humanizeError(e: unknown): string {
     return 'The network took too long to answer — the transaction may still finalize. Check the explorer before retrying.'
   if (/DUPLICATE_SUBMISSION|identical joke already submitted/i.test(msg))
     return 'This exact joke was already submitted. See the existing joke instead of submitting it again.'
+  if (/only the submitter can launch/i.test(msg))
+    return 'Only the joke\u2019s submitter can launch this token. Connect with the wallet that submitted it.'
   if (/CONSENSUS_FAILED|UNDETERMINED|MAJORITY_DISAGREE|NONDET_DISAGREE/i.test(msg))
     return 'Consensus failed. The validators could not agree on a verdict, so this joke was not saved. Nothing was charged beyond the submit fee. Try again.'
   return 'Transaction failed — please try again.'

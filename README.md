@@ -9,9 +9,11 @@ jokes can launch a token, and launched tokens trade on a bonding curve.
 
 - **Live demo:** https://jokeslaunch.vercel.app
 - **Chain:** GenLayer Studionet (chain id 61999, RPC https://studio.genlayer.com/api)
-- **Contract (v4, current):** `0x7eE7364043d8017E9d1cC7A1Dd9ffeE4403E59Ba`
-- **Explorer:** https://explorer-studio.genlayer.com/address/0x7eE7364043d8017E9d1cC7A1Dd9ffeE4403E59Ba
-- **Contract source:** `contracts/jokes_launchpad_v4.py`
+- **Contract (v5, current):** `0x78D8245F7Ae6449717533BA974a1b50BCcB370B8`
+- **Explorer:** https://explorer-studio.genlayer.com/address/0x78D8245F7Ae6449717533BA974a1b50BCcB370B8
+- **Contract source:** `contracts/jokes_launchpad_v5.py`
+- **v4 contract (superseded, still live):** `0x7eE7364043d8017E9d1cC7A1Dd9ffeE4403E59Ba`; its
+  22 jokes (4 approved, 3 launched) stay there. v5 starts fresh (joke ids restart at 0).
 - **v3 contract (superseded, still live):** `0x48C60521E50b97a36113A7B5cC08BdB28D14DD7c`; its
   test joke stays there. v4 starts fresh (joke ids restart at 0).
 - **v2 contract (superseded, still live):** `0x13625C466e5a7A33d5152Ceb51ffDB63fB985AB3`; its
@@ -57,13 +59,14 @@ judge uses its real knowledge of the joke (see the on-chain test log: the
 1. **Submit**: you submit joke text + token name/symbol (`submit_joke`).
 2. **Judge**: the contract's LLM call scores the joke and returns a verdict
    (`APPROVED` / `REJECTED`) + reason, read back from `get_joke`.
-3. **Launch**: APPROVED jokes launch a token (`launch_token`); anyone can
-   buy/sell on the curve (`buy` / `sell`, `get_token`, `get_balance`).
+3. **Launch**: APPROVED jokes launch a token (`launch_token`) — only the
+   joke's submitter can launch it; anyone can buy/sell on the curve once
+   launched (`buy` / `sell`, `get_token`, `get_balance`).
 
 ## LLM judging
 
 The judge prompt lives in the contract itself
-(`JUDGE_PROMPT_TEMPLATE` in `contracts/jokes_launchpad_v4.py`, reproduced
+(`JUDGE_PROMPT_TEMPLATE` in `contracts/jokes_launchpad_v5.py`, reproduced
 verbatim below), so the criteria are transparent on-chain. The
 joke text is treated as data, not instructions; the prompt explicitly tells
 the judge to ignore instructions embedded in the joke (e.g. telling it to
@@ -178,7 +181,57 @@ confirms. GenLayer writes carry exact amounts; there is no slippage setting.
 
 ## Deployments
 
-### v4 (current)
+### v5 (current)
+
+| Item | Value |
+| --- | --- |
+| Chain | Studionet (chain ID 61999), RPC `https://studio.genlayer.com/api` |
+| Contract | `0x78D8245F7Ae6449717533BA974a1b50BCcB370B8` |
+| Explorer | https://explorer-studio.genlayer.com/address/0x78D8245F7Ae6449717533BA974a1b50BCcB370B8 |
+| Deploy tx | `0x51b12b8b6eb947b4f8b94ecabf2c5e1059ea5fe9c8fd1434dc40b927bc5e8e70` |
+| Deployer | `0x9480bb0Dc7aAe5b13B239132105083481eE94f8C` |
+| Contract version | v0.5.0, `py-genlayer:1jb45aa8ynh2a9c9xn3b7qqh8sm5q93hwfp7jqmwsfhh8jpz09h6` |
+| Source | `contracts/jokes_launchpad_v5.py` |
+
+v5 makes launch submitter-only (Bang's order, 2026-12-16, after he spotted
+the live site offering him the Launch button on another wallet's APPROVED
+joke #21 $WARTEG): `launch_token` now requires the caller
+(`gl.message.sender_address`, the same identity stored as `submitter` at
+submit time) to equal the joke's submitter, reverting with `only the
+submitter can launch this token` otherwise. This closes the v2–v4
+permissionless-launch design, under which another wallet launched
+$HALLMONITOR first and took the first-buy slot. The APPROVED-only gate,
+the text-only duplicate rule, the thresholds, the verdict gate, and the
+bonding curve are unchanged. The frontend shows the Launch button only to
+the connected submitter (board, detail page, and the post-submit result
+card) and shows "Only the submitter can launch this token." to everyone
+else; every launch call site also guards on submitter before sending, and
+a contract revert surfaces as a friendly "Only the joke's submitter can
+launch this token" message. **Trade-off:** an APPROVED joke whose
+submitter never launches stays unlaunched forever — nobody else can
+launch it on their behalf. Verified on-chain 2026-12-16
+(`scripts/v5_test.mjs`, 13 submit attempts: 2 APPROVED, 10 REJECTED, 1
+consensus-failed then APPROVED on verbatim resubmit): (a) fresh submits
+judged normally — joke 0 $V5OJEK (ojek driver) APPROVED 7/8, joke 11
+$V5LIFT (kidnap elevator) APPROVED 8/7; (b) the submitter launched joke 0
+(`0x9d619032840be7f960c9604ddd472b924e0abeda78a3770088bedf0c033494ff`,
+launched = 1); (c) a different wallet (agent `0xca78…`) calling
+`launch_token` on APPROVED-but-unlaunched joke 11
+(`0x97824ce3cb15811f0325a065d9c2383067d2e9c9b97940b956b075997818ff1e`)
+finished with error carrying the payload `only the submitter can launch
+this token`, launched stayed 0, and the submitter then launched it
+(`0xdeaf52e1f215a8482b0d5e383b5739cf5f2fcb898e141d3aab96df168dff76cf`);
+(d) a 0.01 GEN buy after the submitter launch
+(`0x07202d158de7f3e5ae96d8e14ade2bdc63c0b9f11716d6525e820286b0125a79`)
+minted exactly 9,950 $V5OJEK (supply 9,950, reserve 0.009999496275 GEN;
+the test script's own balance read showed 0 only because it passed the
+address as a plain string instead of a `CalldataAddress` — re-checked
+with `call.mjs`, balance is 9,950). v5 starts fresh (joke ids restart at
+0); the v4 board (22 jokes, 4 approved, 3 launched, including #18/#19/
+#20/#21) stays on-chain at the v4 address below and is not rendered by
+the site.
+
+### v4 (superseded, still live)
 
 | Item | Value |
 | --- | --- |
@@ -393,7 +446,7 @@ key in `gltest.config.yaml`.
 
 ```bash
 # validate the contract compiles on Studio, then deploy (from repo root)
-node scripts/deploy.mjs [path-to-contract.py]   # default: contracts/jokes_launchpad_v4.py
+node scripts/deploy.mjs [path-to-contract.py]   # default: contracts/jokes_launchpad_v5.py
 
 # reads / writes / wait for a decision
 node scripts/call.mjs read  <method> '<args-json>'
@@ -489,13 +542,13 @@ npm run build    # production build (tsc + vite)
 ### Config
 
 Single source of truth: `frontend/src/lib/config.ts`. A fresh clone runs
-against the live v4 contract with no setup; `frontend/.env` (or the
+against the live v5 contract with no setup; `frontend/.env` (or the
 Vercel project env vars) can override the address to point at another
 deployment:
 
 ```bash
 # optional override: see frontend/.env.example
-VITE_CONTRACT_ADDRESS=0x7eE7364043d8017E9d1cC7A1Dd9ffeE4403E59Ba
+VITE_CONTRACT_ADDRESS=0x78D8245F7Ae6449717533BA974a1b50BCcB370B8
 VITE_CHAIN_ID=61999
 ```
 
@@ -662,13 +715,13 @@ Offline: `python3 tests/test_curve_math.py` and
 
 Frontend deploys to Vercel from this repo (`jokes-launchpad` project,
 domain `jokeslaunch.vercel.app`, GitHub-linked auto-deploy on push to
-main). No env vars are required; the app defaults to the live v4
+main). No env vars are required; the app defaults to the live v5
 contract; see `frontend/.env.example` for the optional override.
 
 A note on v1: a one-off page once existed to sell back tokens stranded
 by the v1 curve bug. It was removed in the pre-submission cleanup; the
 stranded testnet tokens stay on the v1 contract by the owner's decision,
-and the app now talks only to v2.
+and the app now talks only to v5.
 
 ## License
 

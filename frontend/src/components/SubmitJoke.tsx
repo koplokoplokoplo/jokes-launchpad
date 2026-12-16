@@ -6,6 +6,7 @@ import {
   humanizeError,
   isConsensusFailure,
   isDuplicateSubmission,
+  isSubmitter,
   launchToken,
   recordMyTx,
   submitJoke,
@@ -343,7 +344,10 @@ export default function SubmitJoke({
   // (about 37 seconds to finalize). Offer it right here so nobody
   // walks away thinking an APPROVED joke is already tradable.
   const launchResult = async () => {
-    if (!wallet || !result || launching) return
+    // The connected wallet just submitted this joke, so it is the
+    // submitter — the only wallet v5 allows to launch. The check is
+    // belt-and-braces; the contract reverts for anyone else.
+    if (!wallet || !result || launching || !isSubmitter(wallet.address, result)) return
     setLaunching(true)
     setLaunchError('')
     try {
@@ -656,16 +660,24 @@ export default function SubmitJoke({
             <div className="launch-notice" role="note">
               <strong>Approved — but not launched yet.</strong> Launching is a{' '}
               <em>separate transaction</em> (about 37 seconds to finalize)
-              that anyone can send — the sender pays the small consensus
-              fee. Until it lands, ${result.symbol} cannot be bought or sold.
+              that only you, the submitter, can send — you pay the small
+              consensus fee. Until it lands, ${result.symbol} cannot be bought or sold.
               <div className="launch-notice-actions">
-                <button
-                  className="btn btn-primary"
-                  onClick={() => void launchResult()}
-                  disabled={!wallet || launching}
-                >
-                  {launching ? 'Launching…' : '🚀 Launch token now'}
-                </button>
+                {wallet && isSubmitter(wallet.address, result) && (
+                  <button
+                    className="btn btn-primary"
+                    onClick={() => void launchResult()}
+                    disabled={launching}
+                  >
+                    {launching ? 'Launching…' : '🚀 Launch token now'}
+                  </button>
+                )}
+                {wallet && !isSubmitter(wallet.address, result) && (
+                  <span className="muted small">Only the submitter can launch this token.</span>
+                )}
+                {!wallet && (
+                  <span className="muted small">Connect a wallet to launch.</span>
+                )}
                 <button
                   className="btn btn-ghost btn-sm"
                   onClick={() => navigate(`/joke/${result.id}`)}
