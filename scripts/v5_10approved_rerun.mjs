@@ -147,7 +147,7 @@ for (let i = 0; i < JOKES.length; i++) {
 }
 
 // Launch + buy for every APPROVED joke EXCEPT the last approved one,
-// which is deliberately left unlaunched (Bang's order: exactly one).
+// which is deliberately left unlaunched (exactly one).
 const approved = results.filter((r) => r.verdict === "APPROVED");
 let held = null;
 if (approved.length >= 2) {

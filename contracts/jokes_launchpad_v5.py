@@ -42,7 +42,7 @@ STATE & MONEY DESIGN
 Jokes are an append-only `DynArray[Joke]`; every evaluation field is
 fixed at submit time, so a joke record is never mutated after creation.
 
-v4 corrects the duplicate rule (Bang's order, 2026-12-16): a duplicate is
+v4 corrects the duplicate rule (2026-12-16): a duplicate is
 the SAME JOKE TEXT, regardless of token name, token symbol, submitter
 wallet, or device. Same name/symbol with different text is FINE; the same
 text with a different name/symbol is REJECTED. The v3 rule (identical text
@@ -367,7 +367,7 @@ class JokesLaunchpad(gl.Contract):
         require(0 <= joke_id < len(self.jokes), "no such joke")
         j = self.jokes[joke_id]
         require(j.verdict == APPROVED, "joke not approved")
-        # Submitter-only launch (v5, Bang's order 2026-12-16): only the
+        # Submitter-only launch (v5, 2026-12-16): only the
         # wallet that submitted the joke may launch its token. The
         # caller is gl.message.sender_address, the same identity stored
         # as `submitter` at submit time. Anyone else reverts here, so

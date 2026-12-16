@@ -8,7 +8,7 @@ contracts/jokes_launchpad_v2.py exactly:
   sell: refund(n) = n*P0 + K*(n*(S-n) + n*(n-1)/2)
   invariant: reserve == S*P0 + K*S*(S-1)/2 always (zero dust by design)
 
-Also reproduces the v1 bug on Bang's exact 2026-12-11 sequence so the
+Also reproduces the v1 bug on the exact 2026-12-11 sequence so the
 regression is pinned: v1's formulas overdraw, v2's do not.
 
 Run: python3 tests/test_curve_v2.py
@@ -71,7 +71,7 @@ def check(name, cond):
     print(f"ok: {name}")
 
 
-# 0. v1 BUG REPRODUCTION (Bang's exact 2026-12-11 $GASLIT sequence).
+# 0. v1 BUG REPRODUCTION (exact 2026-12-11 $GASLIT sequence).
 #    v1: buy 0.1 GEN -> 100,000 tokens; sell 50,000 -> refund 0.0525 GEN;
 #    selling the other 50,000 needs 0.05 GEN > 0.0475 GEN reserve -> revert.
 def buy_v1(supply, reserve, amount):

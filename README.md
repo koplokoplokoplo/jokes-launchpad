@@ -189,9 +189,8 @@ confirms. GenLayer writes carry exact amounts; there is no slippage setting.
 | Contract version | v0.5.0, `py-genlayer:1jb45aa8ynh2a9c9xn3b7qqh8sm5q93hwfp7jqmwsfhh8jpz09h6` |
 | Source | `contracts/jokes_launchpad_v5.py` |
 
-v5 makes launch submitter-only (Bang's order, 2026-12-16, after he spotted
-the live site offering him the Launch button on another wallet's APPROVED
-joke #21 $WARTEG): `launch_token` now requires the caller
+v5 makes launch submitter-only (2026-12-16, after the live site offered
+the Launch button on another wallet's APPROVED joke #21 $WARTEG): `launch_token` now requires the caller
 (`gl.message.sender_address`, the same identity stored as `submitter` at
 submit time) to equal the joke's submitter, reverting with `only the
 submitter can launch this token` otherwise. This closes the v2–v4
@@ -204,8 +203,8 @@ card) and shows "Only the submitter can launch this token." to everyone
 else; every launch call site also guards on submitter before sending, and
 a contract revert surfaces as a friendly "Only the joke's submitter can
 launch this token" message. The board no longer shows the long launch
-explainer box (2026-12-17, Bang: the short "Only the submitter can launch
-this token." line is enough; the same box stays on the detail page and
+explainer box (2026-12-17, the board keeps only the short "Only the submitter can
+launch this token." line; the same box stays on the detail page and
 the post-submit result card), and the Portfolio marks tokens the
 connected wallet launched with a "Launched by you" badge. **Trade-off:** an APPROVED joke whose
 submitter never launches stays unlaunched forever — nobody else can
@@ -243,7 +242,7 @@ the site.
 | Contract version | v0.4.0, `py-genlayer:1jb45aa8ynh2a9c9xn3b7qqh8sm5q93hwfp7jqmwsfhh8jpz09h6` |
 | Source | `contracts/jokes_launchpad_v4.py` |
 
-v4 corrects the duplicate rule (Bang's order, 2026-12-16): a duplicate is
+v4 corrects the duplicate rule (2026-12-16): a duplicate is
 the SAME JOKE TEXT, regardless of token name, token symbol, submitter
 wallet, or device. Same name/symbol with different text is FINE; the same
 text with a different name/symbol is REJECTED. The v3 rule (identical text

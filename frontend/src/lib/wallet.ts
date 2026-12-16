@@ -99,7 +99,7 @@ export async function connectBrowserWallet(
 
 /**
  * Browser-wallet persistence (the refresh bug): the connection used to live
- * only in React state, so a page refresh dropped it and Bang had to
+ * only in React state, so a page refresh dropped it and the user had to
  * reconnect. We now remember WHICH wallet was picked (rdns/uuid + the
  * address) in localStorage — never a key; the wallet still signs — and on
  * load we silently re-check `eth_accounts` on that same provider.

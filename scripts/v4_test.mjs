@@ -7,7 +7,7 @@
 // DIFFERENT name and symbol, same wallet, is rejected and the count
 // stays; (c) same text from a DIFFERENT wallet is also rejected;
 // (d) a DIFFERENT TEXT with the SAME name and symbol is ACCEPTED
-// (the behaviour Bang explicitly wants). Plus is_duplicate(text) view
+// (the intended behaviour). Plus is_duplicate(text) view
 // checks. Prints a JSON summary at the end.
 import { execFileSync } from "node:child_process";
 import { createClient } from "/home/hatch/workspace/ethpq/keccak/keccak-proving-pnp-tools/node_modules/genlayer-js/dist/index.js";

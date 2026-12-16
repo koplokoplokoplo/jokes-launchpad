@@ -36,7 +36,7 @@ STATE & MONEY DESIGN
 Jokes are an append-only `DynArray[Joke]`; every evaluation field is
 fixed at submit time, so a joke record is never mutated after creation.
 
-v4 corrects the duplicate rule (Bang's order, 2026-12-16): a duplicate is
+v4 corrects the duplicate rule (2026-12-16): a duplicate is
 the SAME JOKE TEXT, regardless of token name, token symbol, submitter
 wallet, or device. Same name/symbol with different text is FINE; the same
 text with a different name/symbol is REJECTED. The v3 rule (identical text
