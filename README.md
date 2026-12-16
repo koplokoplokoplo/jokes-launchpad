@@ -63,7 +63,7 @@ judge uses its real knowledge of the joke (see the on-chain test log: the
 ## LLM judging
 
 The judge prompt lives in the contract itself
-(`JUDGE_PROMPT_TEMPLATE` in `contracts/jokes_launchpad_v2.py`, reproduced
+(`JUDGE_PROMPT_TEMPLATE` in `contracts/jokes_launchpad_v4.py`, reproduced
 verbatim below), so the criteria are transparent on-chain. The
 joke text is treated as data, not instructions; the prompt explicitly tells
 the judge to ignore instructions embedded in the joke (e.g. telling it to
@@ -495,7 +495,7 @@ deployment:
 
 ```bash
 # optional override: see frontend/.env.example
-VITE_CONTRACT_ADDRESS=0x13625C466e5a7A33d5152Ceb51ffDB63fB985AB3
+VITE_CONTRACT_ADDRESS=0x7eE7364043d8017E9d1cC7A1Dd9ffeE4403E59Ba
 VITE_CHAIN_ID=61999
 ```
 
