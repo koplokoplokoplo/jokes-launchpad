@@ -9,9 +9,11 @@ jokes can launch a token, and launched tokens trade on a bonding curve.
 
 - **Live demo:** https://jokeslaunch.vercel.app
 - **Chain:** GenLayer Studionet (chain id 61999, RPC https://studio.genlayer.com/api)
-- **Contract (v3, current):** `0x48C60521E50b97a36113A7B5cC08BdB28D14DD7c`
-- **Explorer:** https://explorer-studio.genlayer.com/address/0x48C60521E50b97a36113A7B5cC08BdB28D14DD7c
-- **Contract source:** `contracts/jokes_launchpad_v3.py`
+- **Contract (v4, current):** `0x7eE7364043d8017E9d1cC7A1Dd9ffeE4403E59Ba`
+- **Explorer:** https://explorer-studio.genlayer.com/address/0x7eE7364043d8017E9d1cC7A1Dd9ffeE4403E59Ba
+- **Contract source:** `contracts/jokes_launchpad_v4.py`
+- **v3 contract (superseded, still live):** `0x48C60521E50b97a36113A7B5cC08BdB28D14DD7c`; its
+  test joke stays there. v4 starts fresh (joke ids restart at 0).
 - **v2 contract (superseded, still live):** `0x13625C466e5a7A33d5152Ceb51ffDB63fB985AB3`; its
   83 jokes and 14 launched tokens stay there. v3 starts fresh (joke ids restart at 0).
 - **v1 contract (superseded, still live):** `0x8F60d40f0FCBFd5225b03fF554b907CF25a47b5d`; its
@@ -176,7 +178,50 @@ confirms. GenLayer writes carry exact amounts; there is no slippage setting.
 
 ## Deployments
 
-### v3 (current)
+### v4 (current)
+
+| Item | Value |
+| --- | --- |
+| Chain | Studionet (chain ID 61999), RPC `https://studio.genlayer.com/api` |
+| Contract | `0x7eE7364043d8017E9d1cC7A1Dd9ffeE4403E59Ba` |
+| Explorer | https://explorer-studio.genlayer.com/address/0x7eE7364043d8017E9d1cC7A1Dd9ffeE4403E59Ba |
+| Deploy tx | `0xbfa8e3f8aa9a4f197639a7c52fae3603b014cafce0ce7302cc2f58557a821a3d` |
+| Deployer | `0x9480bb0Dc7aAe5b13B239132105083481eE94f8C` |
+| Contract version | v0.4.0, `py-genlayer:1jb45aa8ynh2a9c9xn3b7qqh8sm5q93hwfp7jqmwsfhh8jpz09h6` |
+| Source | `contracts/jokes_launchpad_v4.py` |
+
+v4 corrects the duplicate rule (Bang's order, 2026-12-16): a duplicate is
+the SAME JOKE TEXT, regardless of token name, token symbol, submitter
+wallet, or device. Same name/symbol with different text is FINE; the same
+text with a different name/symbol is REJECTED. The v3 rule (identical text
++ name + symbol) was wrong in both directions: it allowed the same joke
+text under a fresh name/symbol, and it blocked a different joke that
+happened to reuse a name/symbol. Text normalization is unchanged: trim
+only — case, internal spacing, and punctuation are untouched, so a text
+differing in any of those is a different joke. The check still runs at
+the top of `submit_joke` before the LLM jury, still reverts with
+`identical joke already submitted`, and the key is still stored only when
+the joke record is appended, so a verbatim resubmit after a consensus
+failure stays allowed. The frontend guard (`is_duplicate(text)`) and the
+"Already submitted" notice are updated to the text-only rule; the
+cross-tab lock and claim registry are untouched. Verified on-chain
+2026-12-16 (`scripts/v4_test.mjs`): (a) fresh submit
+`0xad51e17c2caa3232c30fc18f2e6d14288ae27f9cfa09772154b32b1d432a8e6b`
+judged normally (joke 0, REJECTED 6/7); (b) same text with a different
+name and symbol from the same wallet
+`0x2bd84ba6db11117a2ec8509b868829c92236f025ac82ff134d736e093829693d`
+finished with error, joke count stayed 1; (c) same text from a different
+wallet
+`0xda2b023fdd1b24763d085ee39479cca1c325cd3acc2f31ac0f0391d23cf0bf0b`
+also finished with error, joke count stayed 1; (d) different text with
+the SAME name and symbol
+`0xc63c34fd0b7c2203f3b5f5af121d704bcebb153df76f7efa5f2ec9d4e9b45bfa`
+was ACCEPTED (joke 1, REJECTED 4/6, count 2). `is_duplicate(text)` reads
+true for both submitted texts and false for an unseen text. v4 starts
+fresh (joke ids restart at 0); the v3 board (1 test joke) stays on-chain
+at the v3 address below and is not rendered by the site.
+
+### v3 (superseded, still live)
 
 | Item | Value |
 | --- | --- |
@@ -348,7 +393,7 @@ key in `gltest.config.yaml`.
 
 ```bash
 # validate the contract compiles on Studio, then deploy (from repo root)
-node scripts/deploy.mjs [path-to-contract.py]   # default: contracts/jokes_launchpad_v3.py
+node scripts/deploy.mjs [path-to-contract.py]   # default: contracts/jokes_launchpad_v4.py
 
 # reads / writes / wait for a decision
 node scripts/call.mjs read  <method> '<args-json>'
@@ -444,7 +489,7 @@ npm run build    # production build (tsc + vite)
 ### Config
 
 Single source of truth: `frontend/src/lib/config.ts`. A fresh clone runs
-against the live v3 contract with no setup; `frontend/.env` (or the
+against the live v4 contract with no setup; `frontend/.env` (or the
 Vercel project env vars) can override the address to point at another
 deployment:
 
@@ -616,7 +661,7 @@ Offline: `python3 tests/test_curve_math.py` and
 
 Frontend deploys to Vercel from this repo (`jokes-launchpad` project,
 domain `jokeslaunch.vercel.app`, GitHub-linked auto-deploy on push to
-main). No env vars are required; the app defaults to the live v3
+main). No env vars are required; the app defaults to the live v4
 contract; see `frontend/.env.example` for the optional override.
 
 A note on v1: a one-off page once existed to sell back tokens stranded

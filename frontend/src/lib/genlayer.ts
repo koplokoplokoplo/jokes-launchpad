@@ -801,77 +801,66 @@ function claimJokeId(id: number, hash: string): boolean {
   return true
 }
 
-// --- Duplicate rejection (v3 contract) -------------------------------------
+// --- Duplicate rejection (v4 contract) -------------------------------------
 //
-// The v3 contract rejects an identical submission (same joke text + token
-// name + token symbol, normalized: text and name trimmed, symbol trimmed
-// and uppercased) BEFORE the LLM jury runs, from any wallet or device.
+// The v4 contract rejects a submission whose JOKE TEXT is already
+// recorded — same normalized text (trimmed only), whatever token name or
+// symbol it carries, from any wallet or device — BEFORE the LLM jury
+// runs. Same name/symbol with different text is FINE; the same text
+// with a different name/symbol is a duplicate. (v3 keyed the duplicate
+// on text + name + symbol, which was wrong in both directions: it let
+// the same joke through under a fresh name/symbol and blocked a
+// different joke that reused a name/symbol.)
 // The contract check is the source of truth; the helpers below are the
 // frontend companion: a pre-submit guard (no wallet prompt, no fee when
-// the joke is already recorded) and graceful handling of the contract
-// revert (which is how a cross-device duplicate surfaces, since the
-// pre-submit guard can only see what this browser has read).
+// the joke text is already recorded) and graceful handling of the
+// contract revert (which is how a cross-device duplicate surfaces, since
+// the pre-submit guard can only see what this browser has read).
 //
 // Normalization MUST match duplicate_key() in
-// contracts/jokes_launchpad_v3.py exactly, or the guard and the contract
-// would disagree about what counts as identical.
+// contracts/jokes_launchpad_v4.py exactly, or the guard and the contract
+// would disagree about what counts as identical: the joke text, trimmed
+// only — case, internal spacing, and punctuation untouched. Token name
+// and symbol are NOT part of the duplicate identity.
 
-export function normalizeSubmission(
-  jokeText: string,
-  tokenName: string,
-  tokenSymbol: string,
-): { text: string; name: string; symbol: string } {
-  return {
-    text: jokeText.trim(),
-    name: tokenName.trim(),
-    symbol: tokenSymbol.trim().toUpperCase(),
-  }
+/** Normalize a joke text for duplicate identity: trim only. */
+export function normalizeJokeText(jokeText: string): string {
+  return jokeText.trim()
 }
 
 /**
- * Ask the v3 contract directly whether an identical submission is
- * already recorded, via the is_duplicate view. One read-only call (no
- * signature, no fee) that does not fetch the board at all — this is the
- * primary guard path. Returns null when the view cannot be read, so the
- * caller can fall back to the board scan instead of guessing.
+ * Ask the v4 contract directly whether this joke text is already
+ * recorded, via the is_duplicate view (text only). One read-only call
+ * (no signature, no fee) that does not fetch the board at all — this is
+ * the primary guard path. Returns null when the view cannot be read, so
+ * the caller can fall back to the board scan instead of guessing.
  */
 export async function isDuplicateOnChain(
   jokeText: string,
-  tokenName: string,
-  tokenSymbol: string,
 ): Promise<boolean | null> {
-  const n = normalizeSubmission(jokeText, tokenName, tokenSymbol)
+  const text = normalizeJokeText(jokeText)
   try {
-    return toBool(await read('is_duplicate', [n.text, n.name, n.symbol]))
+    return toBool(await read('is_duplicate', [text]))
   } catch {
     return null
   }
 }
 
 /**
- * Find an already-recorded joke identical to the draft (any submitter),
- * or null. Reads the board list (single get_jokes call); it drops the
- * hidden RST test records, but those live on the v2 contract, not v3,
- * and the contract check below is the source of truth anyway.
- * This is now the fallback / id-lookup path only — the primary guard
- * is isDuplicateOnChain above.
+ * Find an already-recorded joke with the same text (any submitter, any
+ * name/symbol), or null. Reads the board list (single get_jokes call);
+ * it drops the hidden RST test records, but those live on the v2
+ * contract, not v4, and the contract check below is the source of truth
+ * anyway. This is now the fallback / id-lookup path only — the primary
+ * guard is isDuplicateOnChain above.
  */
 export async function findIdenticalJoke(
   jokeText: string,
-  tokenName: string,
-  tokenSymbol: string,
 ): Promise<Joke | null> {
-  const want = normalizeSubmission(jokeText, tokenName, tokenSymbol)
+  const wantText = normalizeJokeText(jokeText)
   try {
     const jokes = await fetchJokes()
-    return (
-      jokes.find(
-        (j) =>
-          j.text.trim() === want.text &&
-          j.name.trim() === want.name &&
-          j.symbol.trim().toUpperCase() === want.symbol,
-      ) ?? null
-    )
+    return jokes.find((j) => j.text.trim() === wantText) ?? null
   } catch {
     return null // read failed: do not block the submit on a guard read
   }
@@ -887,21 +876,19 @@ export async function findIdenticalJoke(
  */
 export async function findDuplicate(
   jokeText: string,
-  tokenName: string,
-  tokenSymbol: string,
 ): Promise<{ confirmed: boolean; joke: Joke | null }> {
-  const onChain = await isDuplicateOnChain(jokeText, tokenName, tokenSymbol)
+  const onChain = await isDuplicateOnChain(jokeText)
   if (onChain === true) {
     // Confirmed by the contract; the scan below runs only in this
     // confirmed-duplicate case, to find the id for the notice link.
     return {
       confirmed: true,
-      joke: await findIdenticalJoke(jokeText, tokenName, tokenSymbol),
+      joke: await findIdenticalJoke(jokeText),
     }
   }
   if (onChain === false) return { confirmed: false, joke: null }
   // View unreadable: fall back to the board scan.
-  const joke = await findIdenticalJoke(jokeText, tokenName, tokenSymbol)
+  const joke = await findIdenticalJoke(jokeText)
   return { confirmed: joke !== null, joke }
 }
 
@@ -949,15 +936,14 @@ export async function submitJoke(
     // forever; the claim registry below is the backstop.
   }
   try {
-    // v3 duplicate guard (UX only): if an identical submission is
-    // already recorded, block BEFORE the wallet prompt, so the user
-    // pays no fee and signs nothing. The guard asks the contract's
-    // is_duplicate view first (one read, no board fetch); the board
-    // scan is only a fallback when the view cannot be read. The
-    // contract remains the source of truth for duplicates this
-    // browser has not seen (another wallet, another device) — see
-    // the revert handling below.
-    const already = await findDuplicate(jokeText, tokenName, tokenSymbol)
+    // v4 duplicate guard (UX only): if this joke text is already
+    // recorded, block BEFORE the wallet prompt, so the user pays no fee
+    // and signs nothing. The guard asks the contract's is_duplicate
+    // view first (one read, no board fetch); the board scan is only a
+    // fallback when the view cannot be read. The contract remains the
+    // source of truth for duplicates this browser has not seen (another
+    // wallet, another device) — see the revert handling below.
+    const already = await findDuplicate(jokeText)
     if (already.confirmed) throw duplicateError(already.joke)
     const before = await fetchJokeCount().catch(() => 0)
     let hash: string
@@ -981,7 +967,7 @@ export async function submitJoke(
         /identical joke already submitted/i.test(msg) ||
         /FINISHED_WITH_ERROR/i.test(msg)
       ) {
-        const dup = await findDuplicate(jokeText, tokenName, tokenSymbol)
+        const dup = await findDuplicate(jokeText)
         if (dup.confirmed) throw duplicateError(dup.joke)
       }
       throw e

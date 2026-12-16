@@ -133,10 +133,10 @@ export default function SubmitJoke({
       ? saved
       : null
   })
-  // Duplicate submission (v3 contract): this exact joke, name and
-  // symbol were already submitted, so the contract rejected the new
-  // one before judging. The draft is kept so the user can edit it into
-  // something new; the notice links to the existing joke.
+  // Duplicate submission (v4 contract): this exact joke text was
+  // already submitted (under any token name/symbol), so the contract
+  // rejected the new one before judging. The draft is kept so the user
+  // can edit it into something new; the notice links to the existing joke.
   const [duplicate, setDuplicate] = useState<{ jokeId: number | null } | null>(null)
   const dismissDuplicate = () => setDuplicate(null)
   const [usedSymbols, setUsedSymbols] = useState<Set<string>>(new Set())
@@ -542,12 +542,12 @@ export default function SubmitJoke({
           </div>
         </div>
       )}
-      {/* Duplicate notice (v3 contract): this exact joke, name and
-          symbol were already submitted, so the new submission was
-          rejected before judging and nothing was charged beyond the
-          submit fee (or nothing at all, when the pre-submit guard
-          caught it before the wallet prompt). The draft is kept below
-          so the user can edit it into a different joke. */}
+      {/* Duplicate notice (v4 contract): this exact joke text was
+          already submitted, so the new submission was rejected before
+          judging and nothing was charged beyond the submit fee (or
+          nothing at all, when the pre-submit guard caught it before
+          the wallet prompt). The draft is kept below so the user can
+          edit it into a different joke. */}
       {duplicate && (
         <div className="consensus-notice" role="alert" aria-live="polite">
           <div className="consensus-notice-head">
@@ -562,9 +562,9 @@ export default function SubmitJoke({
             </button>
           </div>
           <p>
-            This exact joke, token name and symbol were already
-            submitted, so the new submission was rejected before judging.
-            Nothing new was recorded on-chain.
+            This exact joke text was already submitted, so the new
+            submission was rejected before judging. Nothing new was
+            recorded on-chain.
           </p>
           {duplicate.jokeId !== null && (
             <p className="muted small">
