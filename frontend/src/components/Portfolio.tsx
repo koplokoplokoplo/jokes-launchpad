@@ -4,6 +4,7 @@ import {
   fetchJokes,
   formatGen,
   formatTokenCount,
+  isSubmitter,
   quoteSell,
   type Joke,
 } from '../lib/genlayer'
@@ -119,6 +120,11 @@ export default function Portfolio({
                   <span className="portfolio-token">
                     <strong>${joke.symbol}</strong>
                     <span className="muted">{joke.name}</span>
+                    {isSubmitter(wallet.address, joke) && (
+                      <span className="badge badge--launched">
+                        Launched by you
+                      </span>
+                    )}
                   </span>
                   <span className="portfolio-stats">
                     <span>
