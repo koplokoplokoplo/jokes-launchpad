@@ -197,9 +197,19 @@ a verbatim resubmit after a consensus failure stays allowed. Different
 text with the same symbol is allowed; the same text with a different
 name or symbol is allowed. The frontend also guards before the wallet
 prompt (and shows a link to the existing joke), but the contract check
-is the source of truth. v3 starts fresh (joke ids restart at 0); the v2
-board (83 jokes, 14 launched tokens) stays on-chain at the v2 address
-below and is not rendered by the site.
+is the source of truth. Verified on-chain 2026-12-16
+(`scripts/v3_test.mjs`): fresh submit `0x76b616bcdbe94e89c895f7325c9af84a014b8f58076234069564ade7f85af5cc`
+judged normally (joke 0, REJECTED 4/6); identical resubmit from the same
+wallet `0x542e0fae47e46c3421fd55f95bba3b2e66eeabc7cd7a4dc20182daed77d142d5`
+and from a different wallet
+`0x05dfe34e8b91edd01eae590de31ebdd31e9b018171dbe4879daa53103f133b8e`
+both finished with error (`identical joke already submitted`, joke count
+stayed 1). A verbatim resubmit after a consensus failure was not
+force-tested (a consensus failure cannot be triggered on demand); the
+design stores the key only on append, so it stays allowed. v3 starts
+fresh (joke ids restart at 0); the v2 board (83 jokes, 14 launched
+tokens) stays on-chain at the v2 address below and is not rendered by
+the site.
 
 ### v2 (superseded, still live)
 
