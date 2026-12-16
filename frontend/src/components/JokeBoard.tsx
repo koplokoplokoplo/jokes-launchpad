@@ -417,15 +417,6 @@ export default function JokeBoard({
                 <strong>{j.launched ? `${formatGen(j.reserve)} GEN` : '—'}</strong>
               </span>
             </div>
-            {j.verdict.toUpperCase() === 'APPROVED' && !j.launched && (
-              <p className="launch-hint">
-                Approved — but not launched yet. Launching is a{' '}
-                <strong>separate transaction</strong> (about 37 seconds)
-                that only the joke&apos;s submitter can send — the
-                submitter pays the small consensus fee. Until it lands
-                this token cannot be bought or sold.
-              </p>
-            )}
             <div className="joke-actions">
               {j.verdict.toUpperCase() === 'APPROVED' && !j.launched && wallet && isSubmitter(wallet.address, j) && (
                 <button
