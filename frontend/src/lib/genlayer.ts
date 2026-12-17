@@ -340,7 +340,7 @@ export async function fetchJokes(): Promise<Joke[]> {
 const HIDDEN_TEST_SYMBOLS = ['RST']
 
 export function isHiddenTestJoke(j: Joke): boolean {
-  return HIDDEN_TEST_SYMBOLS.includes(j.symbol.trim().toUpperCase())
+  return HIDDEN_TEST_SYMBOLS.includes(stripPythonWhitespace(j.symbol).toUpperCase())
 }
 
 export async function fetchJoke(id: number): Promise<Joke> {
@@ -676,9 +676,9 @@ function submitLockKey(
     fnv1a(
       JSON.stringify([
         address.trim().toLowerCase(),
-        jokeText.trim(),
-        tokenName.trim(),
-        tokenSymbol.trim(),
+        stripPythonWhitespace(jokeText),
+        stripPythonWhitespace(tokenName),
+        stripPythonWhitespace(tokenSymbol),
       ]),
     )
   )
@@ -822,10 +822,30 @@ function claimJokeId(id: number, hash: string): boolean {
 // would disagree about what counts as identical: the joke text, trimmed
 // only — case, internal spacing, and punctuation untouched. Token name
 // and symbol are NOT part of the duplicate identity.
+//
+// "Trimmed" here means Python's str.strip(), NOT JavaScript's
+// String.trim(): Python strips U+0085 (NEL) as whitespace, JavaScript
+// does not, so a joke submitted with a leading U+0085 is stored on-chain
+// without it while a JS-trimmed lookup key still carries it — the
+// read-back scan then never matches the stored record and a successful
+// submission is misreported as a consensus failure. Python's strip set
+// is the characters where str.isspace() is true: \t \n \v \f \r, space,
+// U+001C–U+001F, U+0085, U+00A0, U+1680, U+2000–U+200A, U+2028, U+2029,
+// U+202F, U+205F, U+3000. Every normalization of joke text, name, or
+// symbol in this file goes through this function so the frontend and
+// the contract can never disagree about a stripped value again.
 
-/** Normalize a joke text for duplicate identity: trim only. */
+/** Strip leading/trailing whitespace exactly as Python's str.strip(). */
+export function stripPythonWhitespace(s: string): string {
+  return s.replace(
+    /^[\t\n\v\f\r \u001c-\u001f\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+|[\t\n\v\f\r \u001c-\u001f\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+$/g,
+    '',
+  )
+}
+
+/** Normalize a joke text for duplicate identity: trim only (Python strip). */
 export function normalizeJokeText(jokeText: string): string {
-  return jokeText.trim()
+  return stripPythonWhitespace(jokeText)
 }
 
 /**
@@ -860,7 +880,7 @@ export async function findIdenticalJoke(
   const wantText = normalizeJokeText(jokeText)
   try {
     const jokes = await fetchJokes()
-    return jokes.find((j) => j.text.trim() === wantText) ?? null
+    return jokes.find((j) => stripPythonWhitespace(j.text) === wantText) ?? null
   } catch {
     return null // read failed: do not block the submit on a guard read
   }
@@ -912,6 +932,70 @@ function duplicateError(existing: Joke | null): Error {
   )
 }
 
+/**
+ * The read-back identity predicate, shared by the submit poll and by
+ * retry-confirmation: a stored record is OUR joke exactly when its text,
+ * name and symbol — all compared after the Python strip, exactly as the
+ * contract stores them — equal the submitted values AND, when the record
+ * carries a submitter, that submitter is our wallet. A record with a
+ * different non-empty submitter never matches.
+ */
+export function matchesSubmittedJoke(
+  j: Joke,
+  wantText: string,
+  wantName: string,
+  wantSymbol: string,
+  wantSubmitter: string,
+): boolean {
+  if (!j.text) return false
+  if (
+    stripPythonWhitespace(j.text) !== stripPythonWhitespace(wantText) ||
+    stripPythonWhitespace(j.name) !== stripPythonWhitespace(wantName) ||
+    stripPythonWhitespace(j.symbol) !== stripPythonWhitespace(wantSymbol)
+  ) {
+    return false
+  }
+  const submitter = (j.submitter ?? '').trim().toLowerCase()
+  return !submitter || submitter === wantSubmitter
+}
+
+/**
+ * Retry a read-back confirmation after a READBACK_TIMEOUT: scan the whole
+ * board once for our submitted joke (same identity rule as the submit
+ * poll). Returns the joke if it is now readable, else null. This is a
+ * confirmation only — it never resubmits, so it can never create a
+ * duplicate of a joke that was already saved.
+ */
+export async function findMySubmittedJoke(
+  w: WriteAccount,
+  jokeText: string,
+  tokenName: string,
+  tokenSymbol: string,
+): Promise<Joke | null> {
+  const wantText = stripPythonWhitespace(jokeText)
+  const wantName = stripPythonWhitespace(tokenName)
+  const wantSymbol = stripPythonWhitespace(tokenSymbol)
+  const wantSubmitter = w.address.trim().toLowerCase()
+  let count: number
+  try {
+    count = await fetchJokeCount()
+  } catch {
+    return null
+  }
+  for (let id = 0; id < count; id++) {
+    let j: Joke
+    try {
+      j = await fetchJoke(id)
+    } catch {
+      continue
+    }
+    if (matchesSubmittedJoke(j, wantText, wantName, wantSymbol, wantSubmitter)) {
+      return j
+    }
+  }
+  return null
+}
+
 // --- High-level actions -----------------------------------------------------
 
 export async function submitJoke(
@@ -921,6 +1005,14 @@ export async function submitJoke(
   tokenSymbol: string,
   onProgress?: (p: TxProgress) => void,
 ): Promise<{ hash: string; joke: Joke }> {
+  // Normalize once, up front, with the Python strip: the values sent to
+  // the contract, the lock key, the duplicate guard, and the read-back
+  // match below all use these — never the raw inputs. (A leading U+0085
+  // in the raw text would otherwise be stripped by the contract on
+  // storage but survive in every frontend comparison.)
+  jokeText = stripPythonWhitespace(jokeText)
+  tokenName = stripPythonWhitespace(tokenName)
+  tokenSymbol = stripPythonWhitespace(tokenSymbol)
   // Layer 1 — serialize identical submits across tabs. `before` is
   // snapshotted AFTER the lock is held (or the wait gives up), so a tab
   // that waited sees the other tab's joke already appended and its scan
@@ -993,15 +1085,18 @@ export async function submitJoke(
   // comparison would report an accepted submission as unsaved, and a
   // concurrent submission from another user could satisfy a length check
   // or be returned as a fallback while our joke is not there yet.
-  // Neighbouring case: the tx finalizes but no matching record appears
-  // in the range. That is the consensus-failed outcome (validators
-  // disagreed, no state change) surfacing one step later than the
-  // UNDETERMINED decision above — treat it as the same failure, not a
-  // generic timeout or a success. The joke text, name and symbol are
-  // not burned, so the same draft can be resubmitted verbatim.
-  const wantText = jokeText.trim()
-  const wantName = tokenName.trim()
-  const wantSymbol = tokenSymbol.trim()
+  // Neighbouring case: the tx finalized successfully but no matching
+  // record appears in the range after polling. That is a READ-BACK
+  // TIMEOUT, not a consensus failure: the validators agreed (the tx did
+  // not finalize UNDETERMINED — that case throws CONSENSUS_FAILED in
+  // writeAndFinalize above), so the joke may already be saved and only
+  // the confirmation is missing. Report it as its own failure so the UI
+  // never tells the user the joke "was not saved" for a submission that
+  // succeeded, and never invites a blind resubmit that the duplicate
+  // rule would reject.
+  const wantText = stripPythonWhitespace(jokeText)
+  const wantName = stripPythonWhitespace(tokenName)
+  const wantSymbol = stripPythonWhitespace(tokenSymbol)
   const wantSubmitter = w.address.trim().toLowerCase()
   const findMine = async (): Promise<Joke | null> => {
     let count: number
@@ -1018,15 +1113,9 @@ export async function submitJoke(
         continue // transient read error for one id: skip it, keep polling
       }
       if (!j.text) continue // empty/zero record: not readable yet, not a match
-      if (
-        j.text.trim() !== wantText ||
-        j.name.trim() !== wantName ||
-        j.symbol.trim() !== wantSymbol
-      ) {
+      if (!matchesSubmittedJoke(j, wantText, wantName, wantSymbol, wantSubmitter)) {
         continue
       }
-      const submitter = (j.submitter ?? '').trim().toLowerCase()
-      if (submitter && submitter !== wantSubmitter) continue
       // Layer 2 — claim registry backstop: skip an id another tx already
       // claimed, so two identical concurrent submits never return the
       // same first id even if the lock above was bypassed (wait expired,
@@ -1048,13 +1137,13 @@ export async function submitJoke(
     })
   } catch {
     throw new Error(
-      `CONSENSUS_FAILED: the submit transaction finalized (${hash}) but the joke was not found on the board afterwards. The validators could not agree on a verdict, so the joke was not saved. Nothing was charged beyond the submit fee.`,
+      `READBACK_TIMEOUT: the submit transaction finalized (${hash}) but the joke could not be confirmed on the board after polling. It may already be saved — check the board before submitting again.`,
     )
   }
   if (!joke) {
     // Unreachable: pollUntil only returns when the check passed.
     throw new Error(
-      `CONSENSUS_FAILED: the submit transaction finalized (${hash}) but the joke was not found on the board afterwards. The validators could not agree on a verdict, so the joke was not saved. Nothing was charged beyond the submit fee.`,
+      `READBACK_TIMEOUT: the submit transaction finalized (${hash}) but the joke could not be confirmed on the board after polling. It may already be saved — check the board before submitting again.`,
     )
   }
   // Claim the id we are about to return under our tx hash, so a
@@ -1404,6 +1493,18 @@ export function isConsensusFailure(e: unknown): boolean {
   return /CONSENSUS_FAILED|UNDETERMINED|MAJORITY_DISAGREE|NONDET_DISAGREE/i.test(msg)
 }
 
+/**
+ * True when a submit finalized successfully but its record could not be
+ * confirmed on the board after polling. This is NOT a consensus failure:
+ * the validators agreed, so the joke may already be saved. The submit
+ * page shows a distinct notice for it (check the board, retry the
+ * confirmation) instead of the consensus-failed notice.
+ */
+export function isReadbackTimeout(e: unknown): boolean {
+  const msg = e instanceof Error ? e.message : String(e)
+  return /READBACK_TIMEOUT/i.test(msg)
+}
+
 /** Pull the 0x tx hash out of an error message, if one is embedded. */
 export function txHashFromError(e: unknown): string {
   const msg = e instanceof Error ? e.message : String(e)
@@ -1421,6 +1522,8 @@ export function humanizeError(e: unknown): string {
     return 'Not enough GEN in your wallet for this transaction.'
   if (/wrong chain|chain.*mismatch|chain id/i.test(msg))
     return 'Your wallet is on the wrong network — switch it to GenLayer Studionet (chain 61999) and try again.'
+  if (/READBACK_TIMEOUT/i.test(msg))
+    return 'The transaction finalized, but the joke could not be confirmed on the board yet. It may already be saved — check the board before submitting again.'
   if (/timeout|timed out/i.test(msg))
     return 'The network took too long to answer — the transaction may still finalize. Check the explorer before retrying.'
   if (/DUPLICATE_SUBMISSION|identical joke already submitted/i.test(msg))

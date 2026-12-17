@@ -3,12 +3,15 @@ import {
   duplicateJokeIdFromError,
   fetchJokes,
   failedRules,
+  findMySubmittedJoke,
   humanizeError,
   isConsensusFailure,
   isDuplicateSubmission,
+  isReadbackTimeout,
   isSubmitter,
   launchToken,
   recordMyTx,
+  stripPythonWhitespace,
   submitJoke,
   txHashFromError,
   type Joke,
@@ -57,6 +60,12 @@ const DRAFT_KEY = 'jokes-launchpad:submit-draft'
 const CONSENSUS_FAILED_KEY = 'jokes-launchpad:consensus-failed'
 
 type ConsensusFailed = { hash: string; joke: string; name: string; symbol: string; at: number }
+
+// A submit that finalized but whose record could not be confirmed on
+// the board after polling. Deliberately NOT persisted to localStorage
+// (unlike a consensus failure): the joke may already be saved, so a
+// stale notice outliving the draft would be wrong.
+type ReadbackTimeout = { hash: string; joke: string; name: string; symbol: string; at: number }
 
 function loadConsensusFailed(): ConsensusFailed | null {
   try {
@@ -140,6 +149,14 @@ export default function SubmitJoke({
   // can edit it into something new; the notice links to the existing joke.
   const [duplicate, setDuplicate] = useState<{ jokeId: number | null } | null>(null)
   const dismissDuplicate = () => setDuplicate(null)
+  // Read-back timeout (finalized, unconfirmed — see the type above).
+  const [readbackTimeout, setReadbackTimeout] = useState<ReadbackTimeout | null>(null)
+  const [retryingConfirm, setRetryingConfirm] = useState(false)
+  const [confirmStillMissing, setConfirmStillMissing] = useState(false)
+  const dismissReadbackTimeout = () => {
+    setReadbackTimeout(null)
+    setConfirmStillMissing(false)
+  }
   const [usedSymbols, setUsedSymbols] = useState<Set<string>>(new Set())
   const [touched, setTouched] = useState({ joke: false, name: false, symbol: false })
   const [launching, setLaunching] = useState(false)
@@ -168,6 +185,7 @@ export default function SubmitJoke({
     setLaunchError('')
     dismissConsensusFailed()
     dismissDuplicate()
+    dismissReadbackTimeout()
   }
 
   const tryAnother = () => {
@@ -181,7 +199,7 @@ export default function SubmitJoke({
     let cancelled = false
     void fetchJokes()
       .then((js) => {
-        if (!cancelled) setUsedSymbols(new Set(js.map((j) => j.symbol.trim().toUpperCase())))
+        if (!cancelled) setUsedSymbols(new Set(js.map((j) => stripPythonWhitespace(j.symbol).toUpperCase())))
       })
       .catch(() => undefined)
     return () => {
@@ -201,21 +219,23 @@ export default function SubmitJoke({
     }
   }, [jokeText, tokenName, tokenSymbol])
 
+  // Lengths use the Python strip, matching what the contract stores:
+  // a joke of only U+0085 is empty on-chain, not 1 character.
   const jokeErr =
-    jokeText.trim().length === 0
+    stripPythonWhitespace(jokeText).length === 0
       ? 'Write a joke first.'
-      : jokeText.trim().length < JOKE_MIN
-        ? `Joke must be at least ${JOKE_MIN} characters (currently ${jokeText.trim().length}).`
+      : stripPythonWhitespace(jokeText).length < JOKE_MIN
+        ? `Joke must be at least ${JOKE_MIN} characters (currently ${stripPythonWhitespace(jokeText).length}).`
         : jokeText.length > JOKE_MAX
           ? `Joke is too long — max ${JOKE_MAX} characters (currently ${jokeText.length}).`
           : ''
   const nameErr =
-    tokenName.trim().length === 0
+    stripPythonWhitespace(tokenName).length === 0
       ? 'Token name is required.'
       : tokenName.length > NAME_MAX
         ? `Token name is too long — max ${NAME_MAX} characters (currently ${tokenName.length}).`
         : ''
-  const symbolUpper = tokenSymbol.trim().toUpperCase()
+  const symbolUpper = stripPythonWhitespace(tokenSymbol).toUpperCase()
   const symbolErr =
     symbolUpper.length === 0
       ? 'Token symbol is required.'
@@ -251,10 +271,64 @@ export default function SubmitJoke({
     setDraftRestored(false)
     dismissConsensusFailed()
     dismissDuplicate()
+    dismissReadbackTimeout()
     try {
       window.localStorage.removeItem(DRAFT_KEY)
     } catch {
       /* ignore */
+    }
+  }
+
+  // Shared success path for a fresh submit and for a retry-confirmation
+  // that finds the joke after a read-back timeout: show the verdict
+  // card, record the tx, and clear the draft.
+  const acceptResult = (hash: string, joke: Joke) => {
+    setLastHash(hash)
+    setResult(joke)
+    recordMyTx({
+      jokeId: joke.id,
+      kind: 'submit',
+      hash,
+      at: Date.now(),
+      detail: `Submitted "${joke.text.slice(0, 60)}${joke.text.length > 60 ? '…' : ''}" ($${symbolUpper}) — ${joke.verdict}`,
+    })
+    onSubmitted(joke)
+    setJokeText('')
+    setTokenName('')
+    setTokenSymbol('')
+    setTouched({ joke: false, name: false, symbol: false })
+    setDraftRestored(false)
+    try {
+      window.localStorage.removeItem(DRAFT_KEY)
+    } catch {
+      /* ignore */
+    }
+    setUsedSymbols((prev) => new Set(prev).add(symbolUpper))
+  }
+
+  // Retry only the confirmation after a read-back timeout: re-scan the
+  // board for the submitted joke. This never resubmits, so it can never
+  // create a duplicate of a joke that was already saved.
+  const retryConfirmation = async () => {
+    if (!wallet || !readbackTimeout || retryingConfirm) return
+    setRetryingConfirm(true)
+    setConfirmStillMissing(false)
+    try {
+      const found = await findMySubmittedJoke(
+        wallet,
+        readbackTimeout.joke,
+        readbackTimeout.name,
+        readbackTimeout.symbol,
+      )
+      if (found) {
+        const hash = readbackTimeout.hash
+        dismissReadbackTimeout()
+        acceptResult(hash, found)
+      } else {
+        setConfirmStillMissing(true)
+      }
+    } finally {
+      setRetryingConfirm(false)
     }
   }
 
@@ -269,35 +343,16 @@ export default function SubmitJoke({
     setProgress(null)
     dismissConsensusFailed()
     dismissDuplicate()
+    dismissReadbackTimeout()
     try {
       const { hash, joke } = await submitJoke(
         wallet,
-        jokeText.trim(),
-        tokenName.trim(),
+        stripPythonWhitespace(jokeText),
+        stripPythonWhitespace(tokenName),
         symbolUpper,
         setProgress,
       )
-      setLastHash(hash)
-      setResult(joke)
-      recordMyTx({
-        jokeId: joke.id,
-        kind: 'submit',
-        hash,
-        at: Date.now(),
-        detail: `Submitted "${joke.text.slice(0, 60)}${joke.text.length > 60 ? '…' : ''}" ($${symbolUpper}) — ${joke.verdict}`,
-      })
-      onSubmitted(joke)
-      setJokeText('')
-      setTokenName('')
-      setTokenSymbol('')
-      setTouched({ joke: false, name: false, symbol: false })
-      setDraftRestored(false)
-      try {
-        window.localStorage.removeItem(DRAFT_KEY)
-      } catch {
-        /* ignore */
-      }
-      setUsedSymbols((prev) => new Set(prev).add(symbolUpper))
+      acceptResult(hash, joke)
     } catch (e) {
       // Consensus failure gets the dedicated notice below, not the
       // generic TxStatus error card. The draft is deliberately NOT
@@ -319,6 +374,23 @@ export default function SubmitJoke({
         } catch {
           /* ignore */
         }
+        setError('')
+        setErrorDetail('')
+      } else if (isReadbackTimeout(e)) {
+        // Finalized but unconfirmed: NOT a consensus failure. The joke
+        // may already be saved, so the notice says so, offers a board
+        // link and a confirmation retry — and never offers a blind
+        // resubmit. Not persisted: a stale notice would be wrong if
+        // the joke was in fact saved.
+        const hash = txHashFromError(e)
+        setReadbackTimeout({
+          hash,
+          joke: jokeText.trim(),
+          name: tokenName.trim(),
+          symbol: symbolUpper,
+          at: Date.now(),
+        })
+        if (hash) setLastHash(hash)
         setError('')
         setErrorDetail('')
       } else if (isDuplicateSubmission(e)) {
@@ -546,6 +618,72 @@ export default function SubmitJoke({
           </div>
         </div>
       )}
+      {/* Read-back timeout notice: the transaction finalized, but the
+          joke could not be confirmed on the board yet. This is NOT a
+          consensus failure — the joke may already be saved. The notice
+          offers a board link and a confirmation retry, and deliberately
+          offers NO resubmit button: resubmitting a saved joke would be
+          rejected as a duplicate. Not persisted across navigation. */}
+      {readbackTimeout && (
+        <div className="consensus-notice" role="alert" aria-live="polite">
+          <div className="consensus-notice-head">
+            <strong>Could not confirm the submission yet.</strong>
+            <button
+              className="tx-dismiss"
+              onClick={dismissReadbackTimeout}
+              aria-label="Dismiss read-back timeout notice"
+              type="button"
+            >
+              ×
+            </button>
+          </div>
+          <p>
+            The transaction finalized, but the joke could not be
+            confirmed on the board yet. It may already be saved — check
+            the board before submitting again. Do not resubmit the same
+            joke yet: if it was saved, the resubmit would be rejected as
+            a duplicate.
+          </p>
+          {readbackTimeout.hash && (
+            <p className="muted small">
+              Transaction ·{' '}
+              <a href={explorerTx(readbackTimeout.hash)} target="_blank" rel="noreferrer">
+                {readbackTimeout.hash.slice(0, 10)}…{readbackTimeout.hash.slice(-8)}
+              </a>
+            </p>
+          )}
+          {confirmStillMissing && (
+            <p className="muted small">
+              Still not found on the board. Wait a moment and retry, or
+              check the board directly.
+            </p>
+          )}
+          <div className="launch-notice-actions">
+            <button
+              className="btn btn-primary"
+              onClick={() => void retryConfirmation()}
+              disabled={!wallet || retryingConfirm}
+              type="button"
+            >
+              {retryingConfirm ? 'Checking…' : 'Retry confirmation'}
+            </button>
+            <button
+              className="btn btn-ghost btn-sm"
+              onClick={() => navigate('/')}
+              type="button"
+            >
+              Check the board →
+            </button>
+            <button
+              className="btn btn-ghost btn-sm"
+              onClick={dismissReadbackTimeout}
+              type="button"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
       {/* Duplicate notice (v4 contract): this exact joke text was
           already submitted, so the new submission was rejected before
           judging and nothing was charged beyond the submit fee (or
@@ -594,7 +732,7 @@ export default function SubmitJoke({
           verdict card carries the tx status too — the old code showed
           both stacked, and × closed only the tx card while the verdict
           card stayed with no dismiss and no next step. */}
-      {!result && !consensusFailed && !duplicate && (
+      {!result && !consensusFailed && !duplicate && !readbackTimeout && (
         <TxStatus
           progress={progress}
           error={error}
