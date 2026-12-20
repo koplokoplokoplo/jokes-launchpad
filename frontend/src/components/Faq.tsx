@@ -111,10 +111,10 @@ const ITEMS: { q: string; body: React.ReactNode }[] = [
           more than half the 0.1 GEN reserve — and the remaining 50,000
           could not be sold at all (tested on-chain 2026-12-11). The v1
           tokens ($ALONE, $SARCASM, and the v1 $GASLIT) stay on the old
-          contract; this site now points at the v2 contract with the
+          contract; this site now points at the v5 contract with the
           integrated curve, verified on-chain the same day. The $GASLIT
-          on this site is a separate v2 token that reuses the symbol —
-          v1 and v2 balances do not mix.
+          on this site is a separate v5 token that reuses the symbol —
+          balances on different contract versions do not mix.
         </p>
       </>
     ),

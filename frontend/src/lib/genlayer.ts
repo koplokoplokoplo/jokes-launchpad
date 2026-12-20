@@ -884,9 +884,9 @@ export async function waitForTradeLock(
   }
 }
 
-// --- Duplicate rejection (v4 contract) -------------------------------------
+// --- Duplicate rejection (v5 contract) -------------------------------------
 //
-// The v4 contract rejects a submission whose JOKE TEXT is already
+// The v5 contract rejects a submission whose JOKE TEXT is already
 // recorded — same normalized text (trimmed only), whatever token name or
 // symbol it carries, from any wallet or device — BEFORE the LLM jury
 // runs. Same name/symbol with different text is FINE; the same text
@@ -932,7 +932,7 @@ export function normalizeJokeText(jokeText: string): string {
 }
 
 /**
- * Ask the v4 contract directly whether this joke text is already
+ * Ask the v5 contract directly whether this joke text is already
  * recorded, via the is_duplicate view (text only). One read-only call
  * (no signature, no fee) that does not fetch the board at all — this is
  * the primary guard path. Returns null when the view cannot be read, so
@@ -953,7 +953,7 @@ export async function isDuplicateOnChain(
  * Find an already-recorded joke with the same text (any submitter, any
  * name/symbol), or null. Reads the board list (single get_jokes call);
  * it drops the hidden RST test records, but those live on the v2
- * contract, not v4, and the contract check below is the source of truth
+ * contract, not v5, and the contract check below is the source of truth
  * anyway. This is now the fallback / id-lookup path only — the primary
  * guard is isDuplicateOnChain above.
  */
@@ -1111,7 +1111,7 @@ export async function submitJoke(
     // forever; the claim registry below is the backstop.
   }
   try {
-    // v4 duplicate guard (UX only): if this joke text is already
+    // v5 duplicate guard (UX only): if this joke text is already
     // recorded, block BEFORE the wallet prompt, so the user pays no fee
     // and signs nothing. The guard asks the contract's is_duplicate
     // view first (one read, no board fetch); the board scan is only a

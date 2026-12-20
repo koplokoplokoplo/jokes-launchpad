@@ -143,7 +143,7 @@ export default function SubmitJoke({
       ? saved
       : null
   })
-  // Duplicate submission (v4 contract): this exact joke text was
+  // Duplicate submission (v5 contract): this exact joke text was
   // already submitted (under any token name/symbol), so the contract
   // rejected the new one before judging. The draft is kept so the user
   // can edit it into something new; the notice links to the existing joke.
@@ -684,7 +684,7 @@ export default function SubmitJoke({
           </div>
         </div>
       )}
-      {/* Duplicate notice (v4 contract): this exact joke text was
+      {/* Duplicate notice (v5 contract): this exact joke text was
           already submitted, so the new submission was rejected before
           judging and nothing was charged beyond the submit fee (or
           nothing at all, when the pre-submit guard caught it before

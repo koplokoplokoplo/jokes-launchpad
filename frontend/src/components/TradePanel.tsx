@@ -618,7 +618,7 @@ function CurveInfo() {
         50,000 of 100,000 $GASLIT refunded 0.0525 GEN and left the other
         50,000 unsellable (tested on-chain 2026-12-11). The v1 tokens
         ($ALONE, $SARCASM, $GASLIT) stay on the old contract; this is
-        the v2 contract with the integrated curve.
+        the v5 contract with the integrated curve.
       </p>
       <p>
         The <strong>reserve</strong> is all the GEN buyers paid in, minus all the GEN
