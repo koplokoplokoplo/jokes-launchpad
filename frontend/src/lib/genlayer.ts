@@ -295,7 +295,10 @@ async function read(
     args: args as never,
   })) as unknown
   if (typeof out === 'string') {
-    const t = out.trim()
+    // Python-strip parity, not JS trim(): a contract view returns
+    // canonical JSON, but if a leading U+0085 ever preceded the brace,
+    // JS trim() would leave it and the JSON would go unparsed.
+    const t = stripPythonWhitespace(out)
     if (t.startsWith('{') || t.startsWith('[')) {
       try {
         return JSON.parse(t) as unknown
@@ -801,6 +804,86 @@ function claimJokeId(id: number, hash: string): boolean {
   return true
 }
 
+// --- Cross-tab trade lock ---------------------------------------------------
+//
+// Secondary hardening for trades only (same localStorage pattern as the
+// submit lock above): two tabs of the same wallet trading the same token
+// serialize, so one tab's balance read-back cannot land between the
+// other tab's submit and settle. This is NOT the fix for fill
+// attribution — it cannot cover other devices, and the confirmation
+// copy stays correct even without it (see buildBuyConfirmation /
+// buildSellConfirmation: no balance delta is ever reported as a fill).
+// The lock degrades to a no-op when localStorage is unavailable.
+
+const TRADE_LOCK_PREFIX = 'jokes-launchpad:trade-lock:'
+const TRADE_LOCK_TTL_MS = 5 * 60 * 1000
+const TRADE_LOCK_WAIT_MS = 5 * 60 * 1000
+
+/** Lock identity: one wallet trading one token. */
+export function tradeLockKey(address: string, jokeId: number): string {
+  return (
+    TRADE_LOCK_PREFIX +
+    fnv1a(JSON.stringify([address.trim().toLowerCase(), jokeId]))
+  )
+}
+
+function readTradeLock(key: string): SubmitLock | null {
+  const raw = storageGet(key)
+  if (!raw) return null
+  try {
+    const parsed = JSON.parse(raw) as SubmitLock
+    if (
+      typeof parsed.token !== 'string' ||
+      typeof parsed.at !== 'number' ||
+      Date.now() - parsed.at > TRADE_LOCK_TTL_MS
+    ) {
+      return null // stale or malformed: treat as free
+    }
+    return parsed
+  } catch {
+    return null
+  }
+}
+
+/** Acquire the trade lock. Returns our token, or null when another tab holds it. */
+export function tryAcquireTradeLock(key: string): string | null {
+  if (readTradeLock(key) !== null) return null
+  const token = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+  storageSet(key, JSON.stringify({ token, at: Date.now() }))
+  const back = readTradeLock(key)
+  if (back !== null && back.token === token) return token
+  return null
+}
+
+/** Release the trade lock, but only if we still own it. */
+export function releaseTradeLock(key: string, token: string): void {
+  const current = readTradeLock(key)
+  if (current !== null && current.token === token) storageRemove(key)
+}
+
+/**
+ * Wait for a fresh trade lock to release, polling localStorage about
+ * once a second. Returns when the lock is gone (or expired) or when the
+ * wait budget runs out — callers proceed either way rather than hanging
+ * forever, with the no-delta confirmation as the backstop.
+ */
+export async function waitForTradeLock(
+  key: string,
+  onProgress?: (p: TxProgress) => void,
+): Promise<void> {
+  const started = Date.now()
+  for (;;) {
+    if (readTradeLock(key) === null) return
+    if (Date.now() - started > TRADE_LOCK_WAIT_MS) return
+    onProgress?.({
+      phase: 'waiting-validators',
+      hash: '',
+      note: 'Another tab is trading this token — waiting for it to finish so the two trades are not mixed up…',
+    })
+    await sleep(1000)
+  }
+}
+
 // --- Duplicate rejection (v4 contract) -------------------------------------
 //
 // The v4 contract rejects a submission whose JOKE TEXT is already
@@ -1216,7 +1299,7 @@ export async function buyTokens(
   jokeId: number,
   genAmountWei: bigint,
   onProgress?: (p: TxProgress) => void,
-): Promise<{ hash: string }> {
+): Promise<{ hash: string; balance: bigint }> {
   const before = w.address
     ? await fetchBalance(w.address, jokeId).catch(() => 0n)
     : 0n
@@ -1231,13 +1314,22 @@ export async function buyTokens(
     hash,
     note: 'Finalized. Reading back your new token balance…',
   })
+  // The poll below only waits for the read to catch up with the
+  // finalized write — it is NOT a fill measurement. A balance delta
+  // between before and after is not this transaction's fill: another
+  // tab (or device) trading the same token in between would be counted
+  // in it. The settled fill of this transaction is not observable from
+  // the receipt (genlayer-js 2.2.0 exposes no return value, output, or
+  // logs on GenLayerTransaction), so callers must report the write
+  // confirmation plus a fresh current-balance snapshot — never a delta.
   await pollUntil(
     () => fetchBalance(w.address, jokeId),
     (bal) => bal > before,
     { onTick: () => onProgress?.({ phase: 'reading-back', hash, note: 'Finalized. Reading back your new token balance…' }) },
   ).catch(() => undefined) // balance read-back is best-effort; receipt is truth
+  const balance = await fetchBalance(w.address, jokeId).catch(() => 0n)
   onProgress?.({ phase: 'confirmed', hash, note: 'Buy confirmed.' })
-  return { hash }
+  return { hash, balance }
 }
 
 export async function sellTokens(
@@ -1245,7 +1337,7 @@ export async function sellTokens(
   jokeId: number,
   tokenAmount: bigint,
   onProgress?: (p: TxProgress) => void,
-): Promise<{ hash: string }> {
+): Promise<{ hash: string; balance: bigint }> {
   const before = await fetchBalance(w.address, jokeId).catch(() => 0n)
   const { hash } = await writeAndFinalize(w, 'sell', [jokeId, tokenAmount], {
     onProgress,
@@ -1255,13 +1347,47 @@ export async function sellTokens(
     hash,
     note: 'Finalized. Reading back your new token balance…',
   })
+  // Same rule as buyTokens: the poll only waits for the read to catch
+  // up. A balance delta is not this transaction's fill — a concurrent
+  // trade from another tab or device would be counted in it — and the
+  // receipt carries no return value, so the fill is not observable.
+  // Callers report the write confirmation plus a fresh current-balance
+  // snapshot, never a delta.
   await pollUntil(
     () => fetchBalance(w.address, jokeId),
     (bal) => bal < before,
     { onTick: () => onProgress?.({ phase: 'reading-back', hash, note: 'Finalized. Reading back your new token balance…' }) },
   ).catch(() => undefined)
+  const balance = await fetchBalance(w.address, jokeId).catch(() => 0n)
   onProgress?.({ phase: 'confirmed', hash, note: 'Sell confirmed.' })
-  return { hash }
+  return { hash, balance }
+}
+
+/**
+ * Confirmation copy for a settled trade. The amounts shown are only
+ * ever transaction-specific facts: the GEN this buy sent (the tx value)
+ * or the tokens this sell burned (the tx argument — a sell either burns
+ * exactly that many tokens or reverts). The token amount a buy minted
+ * and the GEN a sell refunded are NOT transaction-specific observables
+ * — they depend on the supply at execution time and on no receipt
+ * field — so they are never stated here. The balance is a fresh
+ * current-balance snapshot, labeled as such, never "you received X
+ * from this transaction".
+ */
+export function buildBuyConfirmation(
+  genSentWei: bigint,
+  currentBalance: bigint,
+  symbol: string,
+): string {
+  return `Buy confirmed — you sent ${formatGen(genSentWei)} GEN. Your current balance is ${formatTokenCount(currentBalance)} $${symbol}.`
+}
+
+export function buildSellConfirmation(
+  tokensSold: bigint,
+  currentBalance: bigint,
+  symbol: string,
+): string {
+  return `Sell confirmed — you sold ${formatTokenCount(tokensSold)} $${symbol}. Your current balance is ${formatTokenCount(currentBalance)} $${symbol}.`
 }
 
 // ---------------------------------------------------------------------------

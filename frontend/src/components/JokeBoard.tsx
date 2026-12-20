@@ -7,6 +7,7 @@ import {
   isSubmitter,
   launchToken,
   recordMyTx,
+  stripPythonWhitespace,
   type Joke,
   type TxProgress,
 } from '../lib/genlayer'
@@ -225,7 +226,7 @@ export default function JokeBoard({
   const launched = jokes.filter((j) => j.launched).length
 
   const visible = useMemo(() => {
-    const q = query.trim().toLowerCase()
+    const q = stripPythonWhitespace(query).toLowerCase()
     let list = jokes.filter((j) => {
       if (verdictFilter === 'approved' && j.verdict.toUpperCase() !== 'APPROVED') return false
       if (verdictFilter === 'rejected' && j.verdict.toUpperCase() !== 'REJECTED') return false

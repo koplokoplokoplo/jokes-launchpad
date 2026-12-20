@@ -362,8 +362,8 @@ export default function SubmitJoke({
         const hash = txHashFromError(e)
         const failed: ConsensusFailed = {
           hash,
-          joke: jokeText.trim(),
-          name: tokenName.trim(),
+          joke: stripPythonWhitespace(jokeText),
+          name: stripPythonWhitespace(tokenName),
           symbol: symbolUpper,
           at: Date.now(),
         }
@@ -385,8 +385,8 @@ export default function SubmitJoke({
         const hash = txHashFromError(e)
         setReadbackTimeout({
           hash,
-          joke: jokeText.trim(),
-          name: tokenName.trim(),
+          joke: stripPythonWhitespace(jokeText),
+          name: stripPythonWhitespace(tokenName),
           symbol: symbolUpper,
           at: Date.now(),
         })

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import {
   formatGen,
   formatTokenCount,
+  stripPythonWhitespace,
   type Joke,
 } from '../lib/genlayer'
 
@@ -38,7 +39,7 @@ export default function TokenCombobox({
   const [active, setActive] = useState(0)
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase()
+    const q = stripPythonWhitespace(query).toLowerCase()
     if (!q) return tokens
     return tokens.filter(
       (t) =>
@@ -134,7 +135,7 @@ export default function TokenCombobox({
               >
                 {filtered.length === 0 ? (
                   <li className="combobox-empty" role="option" aria-selected="false">
-                    No launched token matches “{query.trim()}”.
+                    No launched token matches “{stripPythonWhitespace(query)}”.
                   </li>
                 ) : (
                   filtered.map((t, i) => (
@@ -163,7 +164,7 @@ export default function TokenCombobox({
               </ul>
               <p className="muted small combobox-count">
                 {tokens.length} launched token{tokens.length === 1 ? '' : 's'}
-                {query.trim() && filtered.length !== tokens.length
+                {stripPythonWhitespace(query) && filtered.length !== tokens.length
                   ? ` · ${filtered.length} match${filtered.length === 1 ? '' : 'es'}`
                   : ''}
                 {' — '}click a token to pick it.

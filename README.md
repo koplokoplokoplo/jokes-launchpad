@@ -243,6 +243,36 @@ on-chain: joke 30 $U85TEST submitted with a leading U+0085
 REJECTED 4/3) is stored without it, and `is_duplicate` is true for both
 the led and stripped text.
 
+2026-12-20 fix (frontend only, no contract change): trade confirmations
+no longer report a balance delta as the transaction's fill. Two tabs
+buying the same token from the same wallet could both settle before one
+tab read back, and that tab then reported both buys' mints as its own
+fill (the same applied to sells, where the GEN delta mixed both
+refunds). The finalized transaction carries no return value — the only
+output-named field, `eq_blocks_outputs`, is consensus equivalence data,
+not the minted amount — and a simulated return would be stale the moment
+another trade lands, so no transaction-specific fill is observable. The
+confirmation now states only transaction-specific facts — the GEN a buy
+sent, or the tokens a sell burned — plus a fresh current-balance
+snapshot: "Buy confirmed — you sent 0.01 GEN. Your current balance is
+19,162 $V5OJEK." A per-wallet+token cross-tab trade lock (same
+localStorage pattern as the submit lock) serializes same-browser trades
+as secondary hardening; it cannot cover other devices, so the
+confirmation stays correct without it. Verified by
+`scripts/trade_fill_check.mjs` (32 checks, including the interleaved
+two-buy / two-sell reproductions and the two-context lock test) and live
+on-chain: a 0.01 GEN buy of $V5OJEK
+(`0xcf916285a1b477ebed8987664598d869c913c1a277c6701a5f1653432b6af5a7`,
+balance 9,950 → 19,162) and a 100-token sell
+(`0xe0606ba4a69041753c423e4ba314cc0892bc7c9a2d738192a08365f7851e516a`,
+balance 19,162 → 19,062), both FINISHED_WITH_RETURN, each confirmed
+with the write plus the current balance and no attributed fill. The same
+pass also switched the last JavaScript `trim()` calls on joke text, name,
+and symbol (submit-notice payloads, board and token-picker search) to
+the Python-strip function, so no trade-adjacent lookup can diverge from
+a Python-stripped stored value; trades themselves are keyed by joke id
+and wallet address, never by text.
+
 ### v4 (superseded, still live)
 
 | Item | Value |
@@ -692,6 +722,7 @@ rounds was fixed and retested; the highlights:
 | 2026-12-17 | 10 approved-texts rerun on v5 (~13 min) | 10 texts that were APPROVED on v2/v4 resubmitted verbatim on v5: **3 re-approved** ($GASLIT 7/8, $JOYCRIME 7/6, $HEXSHRUG 7/7), 5 REJECTED, 2 never recorded ($TAKEOVER, $TENPERCENT — consensus failed twice each, no record appended, still resubmittable). $GASLIT and $JOYCRIME launched by the submitter and bought 0.01 GEN each → 9,950 tokens each. **$HEXSHRUG deliberately left unlaunched** (last approved — verified `launched=0`); it is the first APPROVED-but-unlaunched joke under the v5 submitter-only launch rule. Re-scoring is not stable: previously-approved texts are not guaranteed to re-approve. Board grew 12 to 20. Burner spent 0.222919 GEN. Full log in `~/workspace/user/files/jokeslaunch-v5-10-approved-rerun-2026-12-17.md` (outside this repo). |
 | 2026-12-17 | 5 approved-texts rerun on v5 (~5 min) | 5 texts that were APPROVED on v2/v4 resubmitted verbatim on v5: **2 re-approved** ($TAKEOVER 7/8, $WARTEG 7/7), 0 REJECTED, 1 never recorded ($TENPERCENT — consensus failed twice again, 4th failure in a row for this text on v5, still resubmittable), 2 skipped as duplicates ($KOSAN, $ENVELOPE — wallet `0xEd10…` had already submitted both texts on v5 as jokes 20–21 and launched them, so the v5 text-only duplicate rule blocked our resubmits before any fee). $TAKEOVER launched by the submitter and bought 0.01 GEN → 9,950 tokens. **$WARTEG deliberately left unlaunched** (last approved — verified `launched=0, supply=0`). Board grew 22 to 24. Burner spent 0.110877 GEN. Full log in `~/workspace/user/files/jokeslaunch-v5-5-approved-rerun-2026-12-17.md` (outside this repo). |
 | 2026-12-17 | U+0085 read-back fix (frontend) | Python `str.strip()` strips a leading U+0085; JavaScript `trim()` does not, so a joke submitted with a leading U+0085 was stored on-chain without it while the frontend lookup key still carried it — the read-back scan never matched and a successful submission was misreported as a consensus failure. Fixed: one shared Python-strip function used for every frontend normalization and comparison, and a poll timeout after a successful finalization is now a distinct read-back timeout (board link + confirmation retry, no blind resubmit) instead of a consensus failure. `scripts/u0085_check.mjs`: 15/15 checks pass. Live on-chain: joke 30 $U85TEST submitted with a leading U+0085 (`0x88cf5229371f6211456a08d512ca7d5150832fb6a65aa801944e89f893025677`, REJECTED 4/3) is stored without it, and `is_duplicate` is true for both the led and stripped text. No contract change was needed. |
+| 2026-12-20 | Trade-fill attribution fix (frontend) | Trade confirmations reported the post-finalization balance delta as the transaction's fill, so one tab reading back after two same-wallet buys settled claimed both mints as its own (same for sells, where the GEN delta mixed both refunds). The finalized tx carries no return value (`eq_blocks_outputs` is consensus equivalence data, not the minted amount), and a simulated return would be stale once another trade lands, so no tx-specific fill is observable. Fixed: the confirmation now states only tx-specific facts — GEN sent (buy) or tokens burned (sell) — plus a fresh current-balance snapshot, and a per-wallet+token cross-tab trade lock serializes same-browser trades as secondary hardening. `scripts/trade_fill_check.mjs`: 32/32 checks pass (interleaved two-buy / two-sell reproductions, two-context lock test, U+0085 audit). Live on-chain: 0.01 GEN buy of $V5OJEK (`0xcf916285a1b477ebed8987664598d869c913c1a277c6701a5f1653432b6af5a7`, balance 9,950 → 19,162) and 100-token sell (`0xe0606ba4a69041753c423e4ba314cc0892bc7c9a2d738192a08365f7851e516a`, balance 19,162 → 19,062), both FINISHED_WITH_RETURN, each confirmed with the write plus the current balance and no attributed fill. No contract change was needed. |
 
 Offline: `python3 tests/test_curve_math.py` and
 `python3 tests/test_curve_v2.py` both pass (see "Why v2 exists").

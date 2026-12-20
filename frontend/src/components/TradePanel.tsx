@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import {
+  buildBuyConfirmation,
+  buildSellConfirmation,
   buyTokens,
   fetchBalance,
   fetchGenBalance,
@@ -14,7 +16,11 @@ import {
   quoteBuy,
   quoteSell,
   recordMyTx,
+  releaseTradeLock,
   sellTokens,
+  tradeLockKey,
+  tryAcquireTradeLock,
+  waitForTradeLock,
   type Joke,
   type TokenInfo,
   type TxProgress,
@@ -87,8 +93,9 @@ export default function TradePanel({
   const [progress, setProgress] = useState<TxProgress | null>(null)
   const [error, setError] = useState('')
   const [errorDetail, setErrorDetail] = useState('')
-  // Exact trade result, e.g. "Bought 9,950 $GASLIT for 0.01 GEN" —
-  // shown in the confirmation card once the tx lands.
+  // Trade confirmation, e.g. "Buy confirmed — you sent 0.01 GEN. Your
+  // current balance is 9,950 $GASLIT." — write confirmed plus a fresh
+  // current-balance snapshot, never a balance delta as this tx's fill.
   const [tradeDetail, setTradeDetail] = useState('')
   const restoredRef = useRef(false)
   // Launched-token list for the picker when nothing is selected yet:
@@ -306,21 +313,28 @@ export default function TradePanel({
     setErrorDetail('')
     setProgress(null)
     setTradeDetail('')
-    // Balances before the trade: the exact amount received is the
-    // balance delta after finalization, not the pre-trade quote.
-    const beforeBalance = myBalance
-    const beforeGen = genBalance
-    // Quote-based result first; refined to the exact delta below.
+    // Cross-tab trade lock (secondary hardening only): another tab of
+    // this wallet trading the same token waits, so its read-back cannot
+    // land between our submit and settle. The confirmation below stays
+    // correct even without the lock — it never reports a balance delta
+    // as this transaction's fill (see buildBuyConfirmation /
+    // buildSellConfirmation), because a delta would count a concurrent
+    // trade from another tab or device as our own fill.
+    const lockKey = tradeLockKey(wallet.address, joke.id)
+    let lockToken = tryAcquireTradeLock(lockKey)
+    if (lockToken === null) {
+      await waitForTradeLock(lockKey, setProgress)
+      lockToken = tryAcquireTradeLock(lockKey)
+    }
+    // The confirmation is built from transaction-specific facts only:
+    // GEN sent (buy) or tokens burned (sell), plus a fresh
+    // current-balance snapshot. Never a balance delta.
     let detail = ''
-    let spentGen = 0n
-    let soldTokens = 0n
     try {
       if (side === 'buy') {
         const genWei = parseGen(buyAmount)
-        spentGen = genWei
-        const q = quoteBuy(genWei, supply)
-        detail = `Bought ${formatTokenCount(q.tokens)} $${joke.symbol} for ${formatGen(genWei)} GEN`
-        const { hash } = await buyTokens(wallet, joke.id, genWei, setProgress)
+        const { hash, balance } = await buyTokens(wallet, joke.id, genWei, setProgress)
+        detail = buildBuyConfirmation(genWei, balance, joke.symbol)
         recordMyTx({
           jokeId: joke.id,
           kind: 'buy',
@@ -331,10 +345,8 @@ export default function TradePanel({
       } else {
         // Tokens are plain integer counts — never 18-decimal scaled.
         const tokens = parseTokenCount(sellAmount) ?? 0n
-        soldTokens = tokens
-        const q = quoteSell(tokens, supply)
-        detail = `Sold ${formatTokenCount(tokens)} $${joke.symbol} for ${formatGen(q.refund)} GEN`
-        const { hash } = await sellTokens(wallet, joke.id, tokens, setProgress)
+        const { hash, balance } = await sellTokens(wallet, joke.id, tokens, setProgress)
+        detail = buildSellConfirmation(tokens, balance, joke.symbol)
         recordMyTx({
           jokeId: joke.id,
           kind: 'sell',
@@ -352,11 +364,6 @@ export default function TradePanel({
       setGenBalance(g)
       setToken(t)
       curveCache.set(joke.id, { token: t, launched })
-      if (side === 'buy' && beforeBalance !== null && b > beforeBalance) {
-        detail = `Bought ${formatTokenCount(b - beforeBalance)} $${joke.symbol} for ${formatGen(spentGen)} GEN`
-      } else if (side === 'sell' && beforeGen !== null && g > beforeGen) {
-        detail = `Sold ${formatTokenCount(soldTokens)} $${joke.symbol} for ${formatGen(g - beforeGen)} GEN`
-      }
       setTradeDetail(detail)
       window.dispatchEvent(new Event('jokes:refresh-balances'))
       onTraded()
@@ -365,6 +372,7 @@ export default function TradePanel({
       setErrorDetail(e instanceof Error ? e.message : String(e))
       setProgress(null)
     } finally {
+      if (lockToken !== null) releaseTradeLock(lockKey, lockToken)
       setBusy(false)
     }
   }

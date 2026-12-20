@@ -33,7 +33,7 @@ export default function TxStatus({
   progress: TxProgress | null
   error: string
   errorDetail: string
-  /** Result line shown once confirmed, e.g. "Bought 9,950 $GASLIT for 0.01 GEN". */
+  /** Result line shown once confirmed, e.g. "Buy confirmed — you sent 0.01 GEN. Your current balance is 9,950 $GASLIT." */
   detail?: string
   onDismiss: () => void
 }) {
